@@ -31,11 +31,30 @@ MSMD/
 
 ## Installation
 
+With [uv](https://docs.astral.sh/uv/), create the environment from the lockfile:
+
 ```bash
-pip install -r requirements.txt
+uv sync
+source .venv/bin/activate
 ```
 
-> **Note:** Install PyTorch separately following the [official guide](https://pytorch.org/get-started/locally/) to match your CUDA version.
+Alternatively, use uv with `requirements.txt`:
+
+```bash
+uv venv --python 3.10 .venv
+uv pip install --python .venv/bin/python --torch-backend auto -r requirements.txt
+source .venv/bin/activate
+```
+
+Or use Python 3.10 and pip:
+
+```bash
+python3.10 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+```
+
+The `requirements.txt` paths do not use the lockfile. `uv pip` selects a PyTorch backend automatically; `uv sync` uses the locked build. For a specific CUDA version, follow the [PyTorch installation guide](https://pytorch.org/get-started/locally/).
 
 ---
 

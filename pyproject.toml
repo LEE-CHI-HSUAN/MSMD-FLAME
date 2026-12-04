@@ -1,0 +1,23 @@
+[project]
+name = "msmd-flame"
+version = "0.1.0"
+requires-python = ">=3.10,<3.11"
+dependencies = [
+    "torch>=1.13.0",
+    "torchaudio>=0.13.0",
+    "numpy",
+    "scipy",
+    "librosa",
+    "tqdm",
+    "lmdb",
+    "omegaconf",
+    "transformers>=4.7.0,<5",
+    "opencv-python",
+    "pandas",
+    "munch",
+    "soundfile",
+    "packaging",
+]
+
+[tool.uv]
+package = false
