@@ -16,6 +16,7 @@ experimental_data/task2/references/
 experimental_data/task2/sanity_check/
 experimental_data/task2/2A_reference_length/
 experimental_data/task2/2B_expression_proportion/
+experimental_data/task2/2C_mixed_styles/
 
 msmd/utils/mux_audio.py
 msmd/utils/preview_surface.py
