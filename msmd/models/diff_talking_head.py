@@ -4018,7 +4018,8 @@ class DiffTalkingHead_static_dynamic_celebv_text_k_basis(nn.Module):
             self.audio_encoder.feature_extractor._freeze_parameters()
         elif self.audio_model == 'hubert':
             from .hubert import HubertModel
-            self.audio_encoder = HubertModel.from_pretrained('facebook/hubert-base-ls960', attn_implementation="eager")
+            hubert_source = getattr(args, 'hubert_model_dir', 'facebook/hubert-base-ls960')
+            self.audio_encoder = HubertModel.from_pretrained(hubert_source, attn_implementation="eager")
             self.audio_encoder.feature_extractor._freeze_parameters()
 
             frozen_layers = [0, 1]
@@ -4363,16 +4364,18 @@ class DiffTalkingHead_static_dynamic_celebv_text_k_basis(nn.Module):
         else:
             return traj[0], motion_at_T, audio_feat
 
+    @staticmethod
+    def _scale_explicit_basis(aggregated_basis, scale):
+        # Aggregation has already applied the checkpoint's head-channel policy.
+        return aggregated_basis if scale == 1.0 else aggregated_basis * scale
+
     @torch.no_grad()
     def sample_separate(self, audio_or_feat, shape_feat, style_feat=None, prev_motion_feat=None, prev_audio_feat=None,
                motion_at_T=None, indicator=None, cfg_mode=None, cfg_cond=None, cfg_scale=1.15, flexibility=0,
                dynamic_threshold=None, ret_traj=False, alpah_t_modification=None, return_all_alpha=False,
-               *, return_components=False):
-        """With return_components, append a dictionary to the ordinary sampler triple.
-
-        primary, style and combined are normalized clean predictions at t=1,
-        before the final scheduler update. alphas contains one weight per basis
-        and frame. Use cfg_cond=[] for this unguided diagnostic.
+               *, style_basis_scale=1.0, final_motion_only=False):
+        """Scale the aggregated basis before each reverse update. In final-motion
+        mode return the same (sample, initial noise, audio features) as sample().
         """
         # Check and convert inputs
         batch_size = audio_or_feat.shape[0]
@@ -4384,11 +4387,11 @@ class DiffTalkingHead_static_dynamic_celebv_text_k_basis(nn.Module):
             cfg_cond = self.guiding_conditions
         cfg_cond = [c for c in cfg_cond if c in ['audio', 'style']]
 
-        if return_components:
+        if final_motion_only or style_basis_scale != 1.0:
             if self.target != 'sample' or cfg_cond or dynamic_threshold is not None:
-                raise ValueError("Clean components require target='sample', cfg_cond=[] and no threshold.")
+                raise ValueError("Controlled basis scaling requires target='sample', cfg_cond=[] and no threshold.")
             if ret_traj or return_all_alpha or alpah_t_modification is not None:
-                raise ValueError("Clean components require unmodified final-step sampling.")
+                raise ValueError("Controlled basis scaling requires unmodified final-step sampling.")
 
         if not isinstance(cfg_scale, list):
             cfg_scale = [cfg_scale] * len(cfg_cond)
@@ -4471,7 +4474,7 @@ class DiffTalkingHead_static_dynamic_celebv_text_k_basis(nn.Module):
 
         traj = {self.diffusion_sched.num_steps: motion_at_T}
         alpha_traj = []
-        if not return_components:
+        if not final_motion_only:
             cumulative_static_pose = torch.zeros_like(motion_at_T).to(self.device)
         
 
@@ -4511,6 +4514,7 @@ class DiffTalkingHead_static_dynamic_celebv_text_k_basis(nn.Module):
                 static_features_pose = static_features_pose.sum(dim=2)  # Shape: (N, L, 3)
                 static_features = torch.concat([sumed_static_features_face, static_features_pose], dim=-1) # N, L, d_motion
 
+            static_features = self._scale_explicit_basis(static_features, style_basis_scale)
             results = dynamic_features + static_features
             # Apply thresholding if specified
             if dynamic_threshold:
@@ -4562,32 +4566,27 @@ class DiffTalkingHead_static_dynamic_celebv_text_k_basis(nn.Module):
                 c0 = 1 / torch.sqrt(alpha)
                 c1 = (1 - alpha) / torch.sqrt(1 - alpha_bar)
                 motion_next = c0 * (motion_at_t - c1 * target_theta) + sigma * z
-                if not return_components:
+                if not final_motion_only:
                     cumulative_static_pose = cumulative_static_pose + c1 * target_theta_static
 
             elif self.target == 'sample':
                 c0 = (1 - alpha_bar_prev) * torch.sqrt(alpha) / (1 - alpha_bar)
                 c1 = (1 - alpha) * torch.sqrt(alpha_bar_prev) / (1 - alpha_bar)
                 motion_next = c0 * motion_at_t + c1 * target_theta + sigma * z
-                if not return_components:
+                if not final_motion_only:
                     cumulative_static_pose = cumulative_static_pose + c1 * target_theta_static
             else:
                 raise ValueError('Unknown target type: {}'.format(self.target))
 
             traj[t - 1] = motion_next.detach()  # Stop gradient and save trajectory.
-            if not return_components:
+            if not final_motion_only:
                 alpha_traj.append(target_alpha_t.detach())
             traj[t] = traj[t].cpu()  # Move previous output to CPU memory.
             if not ret_traj:
                 del traj[t]
             
-        if return_components:
-            return traj[0], motion_at_T, audio_feat, {
-                'primary': target_theta_dynamic,
-                'style': target_theta_static,
-                'combined': target_theta,
-                'alphas': target_alpha_t,
-            }
+        if final_motion_only:
+            return traj[0], motion_at_T, audio_feat
 
         alpha_traj = torch.cat(alpha_traj, dim=0)
 

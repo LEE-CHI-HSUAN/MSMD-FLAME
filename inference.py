@@ -23,7 +23,6 @@ import math
 import os
 import pickle as pkl
 import sys
-import tempfile
 from pathlib import Path
 from typing import Optional
 
@@ -71,6 +70,18 @@ if not hasattr(inspect, 'getargspec'):
 # Core inference helpers
 # ---------------------------------------------------------------------------
 
+def load_basis_reference(path, motion_dim, max_frames):
+    """Read already-normalized coefficients without cropping or transforming them."""
+    ref = np.load(path, allow_pickle=False)
+    if (ref.ndim != 2 or ref.shape[1] != motion_dim or not 1 <= len(ref) <= max_frames
+            or ref.dtype.kind != 'f'):
+        raise ValueError(f'{path}: expected floating [1..{max_frames}, {motion_dim}]')
+    ref = ref.astype(np.float32, copy=False)
+    if not np.isfinite(ref).all():
+        raise ValueError(f'{path}: nonfinite reference coefficients')
+    return ref
+
+
 @torch.no_grad()
 def infer_style_code(style_enc, motion_coeff, model_args):
     """Extract style code from a motion coefficient sequence."""
@@ -97,8 +108,8 @@ def infer_coefficients(
     cfg_scale: float = 1.0,
     dynamic_threshold=None,
     *,
-    return_components=False,
-) -> torch.Tensor | dict[str, torch.Tensor]:
+    style_basis_scale=None,
+) -> torch.Tensor:
     """
     Run autoregressive inference over the full audio sequence.
 
@@ -115,9 +126,12 @@ def infer_coefficients(
         dynamic_threshold: Dynamic thresholding tuple or None.
 
     Returns:
-        Motion tensor, or a dict of stitched primary, style, combined and alphas
-        when return_components=True (requires the clean-component sampler).
+        Stitched final sampled motion. An explicit scale selects the controlled sampler.
     """
+    if style_basis_scale is not None:
+        if style_basis_scale not in (0, 1, 2) or cfg_cond or dynamic_threshold is not None:
+            raise ValueError('Basis sensitivity inference requires scale 0, 1 or 2, without CFG or thresholding.')
+        cfg_cond = []
     clip_len = int(audio.shape[1] / 16000 * args.fps)
     stride = args.n_motions
     n_audio_samples = round(audio_unit * args.n_motions)
@@ -129,7 +143,7 @@ def infer_coefficients(
         audio = F.pad(audio, (0, n_padding_audio_samples), value=0)
 
     audio_feat = model.extract_audio_feature(audio, args.n_motions * n_subdivision)
-    windows = {}
+    windows = []
     prev_motion_feat = None
     prev_audio_feat = None
     noise = None
@@ -153,29 +167,26 @@ def infer_coefficients(
         context = dict(indicator=indicator, cfg_mode=cfg_mode, cfg_cond=cfg_cond,
                        cfg_scale=cfg_scale, dynamic_threshold=dynamic_threshold)
         inputs = (audio_in, shape_coef, sf, prev_motion_feat, prev_audio_feat, noise)
-        if return_components:
-            motion_feat, noise, prev_audio_feat, parts = model.sample_separate(
-                *inputs, **context, return_components=True)
-        else:
+        if style_basis_scale is None:
             motion_feat, noise, prev_audio_feat = model.sample(*inputs, **context)
-            parts = {'combined': motion_feat}
-
-        # Carry the ordinary sampler output into the next window in both modes.
+        else:
+            motion_feat, noise, prev_audio_feat = model.sample_separate(
+                *inputs, **context, style_basis_scale=style_basis_scale, final_motion_only=True)
+        # Only this trajectory's own sampled motion conditions its next window.
         prev_motion_feat = motion_feat[:, -args.n_prev_motions:].clone()
         prev_audio_feat = prev_audio_feat[:, -args.n_prev_motions:]
         valid = args.n_motions - (n_padding_frames if i == n_subdivision - 1 else 0)
-        for name, value in parts.items():
-            windows.setdefault(name, []).append(value[:, :valid])
+        windows.append(motion_feat[:, :valid])
 
-    stitched = {name: torch.cat(values, dim=1) for name, values in windows.items()}
-    return stitched if return_components else stitched['combined']
+    return torch.cat(windows, dim=1)
 
 
 # ---------------------------------------------------------------------------
 # Model loading helpers
 # ---------------------------------------------------------------------------
 
-def load_model_and_style_encoder(model_dir: Path, checkpoint: Optional[str], device: str):
+def load_model_and_style_encoder(model_dir: Path, checkpoint: Optional[str], device: str,
+                                 *, hubert_model_dir=None):
     """
     Load DiffTalkingHead model and style encoder from an experiment directory.
 
@@ -188,6 +199,8 @@ def load_model_and_style_encoder(model_dir: Path, checkpoint: Optional[str], dev
         (model, style_enc, model_args)
     """
     model_args = load_args(model_dir)
+    if hubert_model_dir is not None:
+        model_args.hubert_model_dir = str(hubert_model_dir)
     model = get_difftalkinghead_model(model_args).to(device)
 
     checkpoints_dir = model_dir / 'checkpoints'
@@ -253,14 +266,10 @@ def main():
                         help='Classifier-free guidance scale (1.0 = disabled)')
     parser.add_argument('--audio_unit', type=float, default=640.0,
                         help='Audio samples per motion frame (default: 640 = 16000/25)')
-    parser.add_argument('--components_dir', type=Path,
-                        help='Write normalized components and metadata to a new run directory instead of --output.')
-    parser.add_argument('--seed', type=int, help='Style seed; diffusion uses seed + 1. Defaults to 42 in component mode.')
+    parser.add_argument('--style_basis_scale', type=float, choices=(0, 1, 2),
+                        help='Scale only the explicit basis at every denoising step.')
+    parser.add_argument('--seed', type=int, help='Style seed; diffusion uses seed + 1.')
     args = parser.parse_args()
-    if args.components_dir is not None and args.components_dir.exists():
-        parser.error('--components_dir must be a new directory')
-    if args.components_dir is not None and args.seed is None:
-        args.seed = 42
 
     device = args.device
     model_dir = Path(args.model_dir)
@@ -299,12 +308,15 @@ def main():
     if args.seed is not None:
         torch.manual_seed(args.seed)
     if args.style_coef is not None:
-        style_np = np.load(args.style_coef)  # [T, coef_dim]
+        if args.style_basis_scale is None:
+            style_np = np.load(args.style_coef)
+        else:
+            style_np = load_basis_reference(args.style_coef, model.motion_feat_dim, min(100, model_args.n_motions))
         style_motion = torch.tensor(style_np, dtype=torch.float32).unsqueeze(0).to(device)  # [1, T, D]
         print(f'Using provided style reference: {style_motion.shape}')
         style_feat = infer_style_code(style_enc, style_motion, model_args)
     else:
-        # Use a zero motion sequence as neutral style
+        # Zero in normalized coefficient space is the training-set mean per channel.
         n_motions = model_args.n_motions
         coef_dim = getattr(model_args, 'coef_dim', getattr(model, 'motion_feat_dim', 67))
         style_motion = torch.zeros(1, n_motions, coef_dim, dtype=torch.float32).to(device)
@@ -327,33 +339,8 @@ def main():
             cfg_cond=[],
             cfg_scale=args.cfg_scale,
             dynamic_threshold=None,
-            return_components=args.components_dir is not None,
+            style_basis_scale=args.style_basis_scale,
         )
-    if args.components_dir is not None:
-        run_dir = args.components_dir
-        checkpoint = args.checkpoint or sorted((model_dir / 'checkpoints').glob('iter_*.pt'))[-1].stem.removeprefix('iter_')
-        metadata = {
-            'checkpoint': str((model_dir / 'checkpoints' / f'iter_{checkpoint}.pt').resolve()),
-            'model_config': str((model_dir / 'args.json').resolve()),
-            'audio': str(Path(args.audio).resolve()), 'audio_samples': audio.shape[1],
-            'style_reference': str(Path(args.style_coef).resolve()) if args.style_coef else 'all_zero',
-            'shape_reference': str(Path(args.shape_coef).resolve()) if args.shape_coef else 'all_zero',
-            'style_seed': args.seed, 'diffusion_seed': args.seed + 1,
-            'fps': model_args.fps, 'n_frames': motion_coef['combined'].shape[1],
-            'window_frames': model_args.n_motions, 'audio_unit': args.audio_unit,
-            'device': device, 'diffusion_steps': model.diffusion_sched.num_steps,
-            'cfg_cond': [], 'cfg_scale': args.cfg_scale, 'dynamic_threshold': None,
-        }
-        run_dir.parent.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(dir=run_dir.parent) as staging:
-            bundle = Path(staging) / 'run'
-            bundle.mkdir()
-            for name, value in motion_coef.items():
-                np.save(bundle / f'{name}.npy', value.squeeze(0).cpu().numpy())
-            (bundle / 'metadata.json').write_text(json.dumps(metadata, indent=2), encoding='utf-8')
-            bundle.rename(run_dir)
-        print(f'Saved {metadata["n_frames"]} frames of components to {run_dir}')
-        return
     print(f'Generated motion coefficients: {motion_coef.shape}')
 
     # --- Save output ---

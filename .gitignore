@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.py[cod]
+.cache/
+outputs/
+pretrained_models/checkpoints/
+pretrained_models/flame/*.pkl
+pretrained_models/flame/*.npy
+pretrained_models/flame/*.npz
+pretrained_models/flame/*.pdf
+data/baseline/
+experimental_data/task1/references/
+experimental_data/task1/dynamic_references/
+experimental_data/task1/provisional_static_results/
+experimental_data/task1/dynamic_results/
