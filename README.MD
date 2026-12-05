@@ -38,23 +38,29 @@ uv sync
 source .venv/bin/activate
 ```
 
-Alternatively, use uv with `requirements.txt`:
+`uv sync` installs the PyTorch build recorded in `uv.lock`; it does not choose a different CUDA build for each machine. The standard PyPI build is GPU-enabled on Linux where supported. If that build does not work with your driver, use one of the alternatives below.
+
+Alternatively, use uv with `requirements.txt`. This path asks uv to select a compatible PyTorch backend:
 
 ```bash
-uv venv --python 3.10 .venv
+uv venv .venv
 uv pip install --python .venv/bin/python --torch-backend auto -r requirements.txt
 source .venv/bin/activate
 ```
 
-Or use Python 3.10 and pip:
+Or use Python and pip. First install the PyTorch and torchaudio build for your machine from the [PyTorch installation guide](https://pytorch.org/get-started/locally/), then install the project requirements:
 
 ```bash
-python3.10 -m venv .venv
+python -m venv .venv
 source .venv/bin/activate
+python -m pip install wheel setuptools
+python -m pip install --no-build-isolation chumpy==0.70
 python -m pip install -r requirements.txt
 ```
 
-The `requirements.txt` paths do not use the lockfile. `uv pip` selects a PyTorch backend automatically; `uv sync` uses the locked build. For a specific CUDA version, follow the [PyTorch installation guide](https://pytorch.org/get-started/locally/).
+The uv project requires Python 3.10 or newer. The `requirements.txt` paths do not use the lockfile. CUDA-enabled PyTorch wheels include their CUDA runtime; the NVIDIA driver must support that runtime.
+
+Check GPU execution with `python -c "import torch; print((torch.ones(1, device='cuda') + 1).cpu())"`. If it fails, choose a compatible build from the [PyTorch installation guide](https://pytorch.org/get-started/locally/).
 
 ---
 
@@ -64,13 +70,12 @@ https://drive.google.com/drive/folders/1rxyGPbro5uLAayhKOsSDhBH8dAq9W_20?usp=sha
 
 ### 1. FLAME Model Files
 
-Download the following files from the [FLAME official website](https://flame.is.tue.mpg.de/) (requires free registration):
+Download the following files as described in [FLAME asset setup](pretrained_models/flame/README.md):
 
 - `generic_model.pkl` — from **FLAME 2020**
 - `FLAME_albedo_from_BFM.npz` — from the FLAME texture model
 - `landmark_embedding.npy` — from the FLAME landmark embedding
-
-Download `FLAME_masks.pkl` from the [FLAME masks repository](https://github.com/TimoBolkart/FLAME_masks) (used by the evaluation scripts).
+- `FLAME_masks.pkl` — FLAME Vertex Masks, used by evaluation scripts
 
 Place all files in `pretrained_models/flame/`:
 
@@ -86,9 +91,15 @@ pretrained_models/flame/
 
 The HuBERT encoder (`facebook/hubert-base-ls960`) is downloaded automatically from HuggingFace on first use and cached in `~/.cache/huggingface/`.
 
+If HuBERT was downloaded to this project's local cache, select it before inference:
+
+```bash
+export HF_HOME="$PWD/pretrained_models/huggingface"
+```
+
 ### 3. Trained MSMD Checkpoints
 
-Download from [TODO: add link]. Place each experiment directory under `pretrained_models/checkpoints/`:
+Download from the pretrained model folder linked above. The CelebV-Text download is at `pretrained_models/checkpoints/downloaded/celeb_v_text_dataset/`; pass that path as `--model_dir`. Other experiments can use this layout:
 
 ```
 pretrained_models/checkpoints/
@@ -97,6 +108,8 @@ pretrained_models/checkpoints/
     └── checkpoints/
         └── iter_XXXXXX.pt
 ```
+
+The checkpoint config points to `coef_stats.npz` inside the processed FLAME LMDB. The repository also includes a `coef_stats.npz` with matching coefficient dimensions, but its identity with the checkpoint's training copy has not been confirmed.
 
 ---
 
