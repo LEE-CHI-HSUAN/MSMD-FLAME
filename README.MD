@@ -191,6 +191,8 @@ Optional arguments:
 - `--style_coef style_motion.npy` — motion sequence for style reference [T, D]
 - `--cfg_scale 1.15` — classifier-free guidance scale
 
+To create a style feature from a reference video or existing FLAME motion, see [video style encoding](docs/STYLE_ENCODING.md).
+
 The output `.npy` file contains motion coefficients of shape `[n_frames, coef_dim]` where `coef_dim` is typically 67 (100 expression + 3 jaw, reduced for CelebV-Text models).
 
 ---

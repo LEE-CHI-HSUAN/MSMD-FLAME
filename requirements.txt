@@ -6,9 +6,10 @@ librosa
 tqdm
 lmdb
 omegaconf
-transformers>=4.7.0
+transformers>=4.7.0,<5
 opencv-python
 pandas
 munch
 soundfile
 packaging
+chumpy==0.70

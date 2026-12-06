@@ -190,7 +190,7 @@ def load_model_and_style_encoder(model_dir: Path, checkpoint: Optional[str], dev
         (model, style_enc, model_args)
     """
     model_args = load_args(model_dir)
-    model = get_difftalkinghead_model(model_args).to(device)
+    model = get_difftalkinghead_model(model_args, device=device).to(device)
 
     checkpoints_dir = model_dir / 'checkpoints'
     if checkpoint is not None:
@@ -245,12 +245,17 @@ def main():
     parser.add_argument('--shape_coef', type=str, default=None,
                         help='Path to .npy file containing shape coefficients [100,]. '
                              'If not provided, uses zeros (neutral shape).')
-    parser.add_argument('--style_coef', type=str, default=None,
+    style_input = parser.add_mutually_exclusive_group()
+    style_input.add_argument('--style_coef', type=str, default=None,
                         help='Path to .npy file with motion sequence to use as style reference '
                              '[T, coef_dim]. If not provided, infers from identity motion.')
+    style_input.add_argument('--style_feature', type=str, default=None,
+                             help='Path to an already encoded style vector [D] or [1,D].')
     parser.add_argument('--output', type=str, default='output_coefficients.npy',
                         help='Output path for motion coefficients (.npy or .json)')
     parser.add_argument('--device', type=str, default='cuda' if torch.cuda.is_available() else 'cpu')
+    parser.add_argument('--seed', type=int, default=None,
+                        help='Seed style sampling and diffusion for reproducible inference.')
     parser.add_argument('--cfg_scale', type=float, default=1.0,
                         help='Classifier-free guidance scale (1.0 = disabled)')
     parser.add_argument('--audio_unit', type=float, default=640.0,
@@ -258,6 +263,10 @@ def main():
     args = parser.parse_args()
 
     device = args.device
+    if args.seed is not None:
+        torch.manual_seed(args.seed)
+        if torch.cuda.is_available():
+            torch.cuda.manual_seed_all(args.seed)
     model_dir = Path(args.model_dir)
 
     # --- Load model ---
@@ -281,7 +290,15 @@ def main():
         shape_coef = torch.zeros(1, 100, dtype=torch.float32).to(device)
 
     # --- Compute style feature ---
-    if args.style_coef is not None:
+    if args.style_feature is not None:
+        style_np = np.load(args.style_feature, allow_pickle=False)
+        if style_np.ndim == 1:
+            style_np = style_np[None, :]
+        expected = getattr(model_args, 'd_style', None)
+        if style_np.ndim != 2 or style_np.shape[0] != 1 or (expected is not None and style_np.shape[1] != expected) or not np.isfinite(style_np).all():
+            raise ValueError(f'Invalid style feature shape {style_np.shape}; expected [1, {expected}] and finite values')
+        style_feat = torch.as_tensor(style_np, dtype=torch.float32, device=device)
+    elif args.style_coef is not None:
         style_np = np.load(args.style_coef)  # [T, coef_dim]
         style_motion = torch.tensor(style_np, dtype=torch.float32).unsqueeze(0).to(device)  # [1, T, D]
         print(f'Using provided style reference: {style_motion.shape}')
@@ -300,6 +317,11 @@ def main():
 
     # --- Run inference ---
     print('Running inference...')
+    if args.seed is not None:
+        # Keep diffusion noise independent of the selected style input path.
+        torch.manual_seed(args.seed)
+        if torch.cuda.is_available():
+            torch.cuda.manual_seed_all(args.seed)
     with torch.no_grad():
         motion_coef = infer_coefficients(
             model=model,

@@ -6,3 +6,4 @@ pretrained_models/huggingface/
 pretrained_models/flame/*.pkl
 pretrained_models/flame/*.npz
 pretrained_models/flame/*.npy
+data/ravdess/
