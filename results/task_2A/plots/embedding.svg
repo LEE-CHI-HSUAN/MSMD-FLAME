@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="380" font-family="sans-serif"><rect width="100%" height="100%" fill="white"/>
+<text x="20" y="28">Embedding distance to L=100 | official_dynamic</text>
+<path d="M75 285 H680" stroke="#ddd"/><text x="8" y="290">0.000</text>
+<path d="M75 230 H680" stroke="#ddd"/><text x="8" y="235">0.926</text>
+<path d="M75 175 H680" stroke="#ddd"/><text x="8" y="180">1.852</text>
+<path d="M75 120 H680" stroke="#ddd"/><text x="8" y="125">2.777</text>
+<path d="M75 65 H680" stroke="#ddd"/><text x="8" y="70">3.703</text>
+<text x="90.0" y="311" text-anchor="middle">25</text>
+<text x="280.0" y="311" text-anchor="middle">50</text>
+<text x="660.0" y="311" text-anchor="middle">100</text>
+<text x="287" y="345">Reference length (frames)</text>
+<circle cx="90.0" cy="104.79645387810604" r="4" fill="hsl(0,65%,39%)"/>
+<circle cx="280.0" cy="104.75347830859829" r="4" fill="hsl(0,65%,39%)"/>
+<circle cx="660.0" cy="285.0" r="4" fill="hsl(0,65%,39%)"/>
+<polyline points="90.0,104.79645387810604 280.0,104.75347830859829 660.0,285.0" stroke="hsl(0,65%,39%)" fill="none"/>
+<text x="702" y="70" fill="hsl(0,65%,39%)">neutral</text>
+<circle cx="90.0" cy="80.06550091539097" r="4" fill="hsl(137,65%,39%)"/>
+<circle cx="280.0" cy="65.0" r="4" fill="hsl(137,65%,39%)"/>
+<circle cx="660.0" cy="285.0" r="4" fill="hsl(137,65%,39%)"/>
+<polyline points="90.0,80.06550091539097 280.0,65.0 660.0,285.0" stroke="hsl(137,65%,39%)" fill="none"/>
+<text x="702" y="94" fill="hsl(137,65%,39%)">happy</text>
+<circle cx="90.0" cy="96.38396489997982" r="4" fill="hsl(274,65%,39%)"/>
+<circle cx="280.0" cy="85.7476672580411" r="4" fill="hsl(274,65%,39%)"/>
+<circle cx="660.0" cy="285.0" r="4" fill="hsl(274,65%,39%)"/>
+<polyline points="90.0,96.38396489997982 280.0,85.7476672580411 660.0,285.0" stroke="hsl(274,65%,39%)" fill="none"/>
+<text x="702" y="118" fill="hsl(274,65%,39%)">angry</text>
+</svg>

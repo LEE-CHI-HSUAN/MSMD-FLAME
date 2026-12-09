@@ -9,19 +9,17 @@ import numpy as np
 import soundfile as sf
 import torch
 
-from experiment2A import ROOT, REFS, HubertModel, inference, decode
+from experiment2A import ROOT, REFS, HubertModel, inference, decode, load_inputs, subsample
 
-from experiment2B import read_frame
 
-OUTPUT = ROOT / 'experimental_data/task2/2C_mixed_styles'
+OUTPUT = ROOT / 'results/task_2C'
 PAIRS = (('A', 'AB'), ('B', 'AB'), ('A', 'BA'), ('B', 'BA'), ('AB', 'BA'))
 
 
-def references(smile, surprise):
-    a = np.repeat(smile, 50, axis=0)
-    b = np.repeat(surprise, 50, axis=0)
-    return {name: np.concatenate(halves) for name, halves in
-            [('A', (a, a)), ('B', (b, b)), ('AB', (a, b)), ('BA', (b, a))]}
+def references(happy, angry):
+    a = subsample(happy, 50)
+    b = subsample(angry, 50)
+    return {'A': happy, 'B': angry, 'AB': np.concatenate((a, b)), 'BA': np.concatenate((b, a))}
 
 
 def write_results(out, name, rows, metric, ylabel):
@@ -33,7 +31,7 @@ def write_results(out, name, rows, metric, ylabel):
     parts = ['<svg xmlns="http://www.w3.org/2000/svg" width="760" height="350" font-family="sans-serif">',
              '<rect width="100%" height="100%" fill="white"/>',
              f'<text x="20" y="26">{ylabel} | {rows[0]["source_mode"]}</text>',
-             '<text x="20" y="52">A = Smile, B = Surprise (50 frames per mixed block)</text>']
+             '<text x="20" y="52">A = Happy, B = Angry (50 frames per mixed block)</text>']
     for tick in range(5):
         y = 285 - 46 * tick
         parts.append(f'<path d="M65 {y} H735" stroke="#ddd"/><text x="9" y="{y+4}">{peak*tick/4:.2f}</text>')
@@ -48,10 +46,10 @@ def write_results(out, name, rows, metric, ylabel):
 
 
 @torch.inference_mode()
-def run(out, paths, space, mode):
-    with np.load(ROOT / 'coef_stats.npz') as stats:
-        mean, std = [np.concatenate((stats['exp_'+k], stats['pose_'+k])) for k in ('mean','std')]
-    smile, surprise = [read_frame(path, space, mean, std) for path in paths]
+def run(out, directory):
+    mode = 'official'
+    inputs, mean, std = load_inputs(directory, ('happy', 'angry'))
+    happy, angry = inputs['happy'], inputs['angry']
     cache = ROOT / '.cache/huggingface/hub/models--facebook--hubert-base-ls960'
     snapshot = cache / 'snapshots' / (cache / 'refs/main').read_text().strip()
     loader = HubertModel.from_pretrained
@@ -65,7 +63,7 @@ def run(out, paths, space, mode):
     identity = torch.zeros(1, 100, device='cuda')
     flame = inference.FLAME(inference.FLAMEConfig).cuda().eval()
     mus, meshes = {}, {}
-    for name, ref in references(smile, surprise).items():
+    for name, ref in references(happy, angry).items():
         torch.manual_seed(42)
         sampled, mu, logvar = encoder(torch.from_numpy(ref).cuda()[None])
         assert all(t.shape == (1, config.d_style) and t.isfinite().all() for t in (sampled, mu, logvar))
@@ -95,19 +93,10 @@ def run(out, paths, space, mode):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--smile', type=Path)
-    parser.add_argument('--surprise', type=Path)
-    parser.add_argument('--input-space', choices=['raw', 'normalized'])
+    parser.add_argument('--references', type=Path, default=REFS)
     parser.add_argument('--output', type=Path, help='New output directory')
     args = parser.parse_args()
-    if any((args.smile, args.surprise, args.input_space)):
-        if not all((args.smile, args.surprise, args.input_space)):
-            parser.error('Official inputs require --smile, --surprise and --input-space')
-        paths, space, mode = (args.smile, args.surprise), args.input_space, 'official'
-    else:
-        paths = [REFS / f'{name}_style_raw_1x106.npy' for name in ('smile', 'surprise')]
-        space, mode = 'raw', 'provisional_local'
-    target = args.output or OUTPUT / mode
+    target = args.output or OUTPUT
     if target.exists():
         parser.error(f'{target} exists. Select a new --output directory for a fresh run.')
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -115,7 +104,7 @@ def main():
         out = Path(tmp) / 'results'
         for folder in ('generated_outputs', 'csv', 'plots'):
             (out / folder).mkdir(parents=True)
-        run(out, paths, space, mode)
+        run(out, args.references)
         out.rename(target)
 
 

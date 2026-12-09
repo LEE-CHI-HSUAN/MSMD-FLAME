@@ -1,0 +1,6 @@
+comparison,embedding_l2,source_mode
+A vs AB,5.599244594573975,official
+B vs AB,0.49006223678588867,official
+A vs BA,5.469320297241211,official
+B vs BA,0.6910954713821411,official
+AB vs BA,0.2330208569765091,official

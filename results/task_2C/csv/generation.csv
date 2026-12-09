@@ -1,0 +1,6 @@
+comparison,mvd_mm,num_frames_generated,source_mode,style_seed,diffusion_seed
+A vs AB,0.9311353890690474,333,official,42,43
+B vs AB,0.12436590870530567,333,official,42,43
+A vs BA,0.9053950879519674,333,official,42,43
+B vs BA,0.20564385520986564,333,official,42,43
+AB vs BA,0.10504573235418627,333,official,42,43

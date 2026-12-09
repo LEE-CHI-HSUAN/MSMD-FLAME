@@ -18,9 +18,9 @@ import inference
 from msmd.models.hubert import HubertModel
 
 LENGTHS = (25, 50, 100)
-OUTPUT = ROOT / 'experimental_data/task2/2A_reference_length'
-REFS = ROOT / 'experimental_data/task2/references'
-NAMES = ('neutral', 'smile', 'surprise')
+OUTPUT = ROOT / 'results/task_2A'
+REFS = ROOT / 'face'
+NAMES = {'neutral': 'thebear_neutral', 'happy': 'tga_happy', 'angry': 'andor_angry'}
 
 
 @torch.inference_mode()
@@ -44,26 +44,38 @@ def decode(flame, coefficients, identity):
     return result
 
 
-def build(path, local, space, frame, mean, std):
-    x = np.load(path, allow_pickle=False)
-    if x.ndim != 2 or x.shape[1] != 106 or x.dtype.kind != 'f' or not np.isfinite(x).all():
-        raise ValueError(f'{path}: expected finite floating-point (T, 106)')
-    if local and len(x) != 1:
-        raise ValueError(f'{path}: expected one raw frame')
-    if not local and len(x) < 100:
-        print(f'Skipping {path.name}: only {len(x)} frames', flush=True)
-        return None
-    if frame is not None and not 0 <= frame < len(x):
-        raise ValueError(f'{path}: frame {frame} outside sequence')
-    if space == 'raw':
-        x = (x - mean) / (std + 1e-9)
-    x = x.astype(np.float32)
-    if not np.isfinite(x).all():
-        raise ValueError(f'{path}: conversion produced nonfinite coefficients')
-    if local or frame is not None:
-        selected = 0 if local else frame
-        x = np.repeat(x[selected:selected + 1], 100, axis=0)
-    return {length: x[:length] for length in LENGTHS}
+def load_inputs(directory, styles):
+    with np.load(ROOT / 'coef_stats.npz') as stats:
+        mean, std = [np.concatenate((stats['exp_' + key], stats['pose_' + key]))
+                     for key in ('mean', 'std')]
+    if (mean.shape != (106,) or std.shape != (106,) or not np.isfinite([mean, std]).all()
+            or np.any(std < 0)):
+        raise ValueError('Invalid coefficient statistics')
+    references = {}
+    for style in styles:
+        name = NAMES[style]
+        path = directory / f'{name}.npy'
+        if not path.is_file():
+            path = directory / name / 'x_style_raw.npy'
+        raw = np.load(path, allow_pickle=False)
+        if (raw.ndim != 2 or raw.shape[1] != 106 or len(raw) < 100
+                or raw.dtype.kind != 'f' or not np.isfinite(raw).all()):
+            raise ValueError(f'{path}: expected finite floating-point (T, 106) with T >= 100')
+        raw = raw[:100]
+        if np.all(raw == raw[0]):
+            raise ValueError(f'{path}: expected a dynamic first 100 frames')
+        normalized = ((raw - mean) / (std + 1e-9)).astype(np.float32)
+        if not np.isfinite(normalized).all():
+            raise ValueError(f'{path}: normalization produced nonfinite values')
+        references[style] = normalized
+    return references, mean, std
+
+
+def subsample(sequence, count):
+    if count == 0:
+        return sequence[:0]
+    indices = np.arange(count, dtype=np.int64) * len(sequence) // count
+    return sequence[indices]
 
 
 def export(out, name, rows, metric, axis):
@@ -98,7 +110,7 @@ def export(out, name, rows, metric, axis):
 
 
 @torch.inference_mode()
-def run(args, sources, out, mean, std):
+def run(sources, out, mean, std):
     cache = ROOT / '.cache/huggingface/hub/models--facebook--hubert-base-ls960'
     snapshot = cache / 'snapshots' / (cache / 'refs/main').read_text().strip()
     loader = HubertModel.from_pretrained
@@ -129,11 +141,13 @@ def run(args, sources, out, mean, std):
             assert meshes[length].shape == (len(values), 5023, 3)
             print(f'{style} L={length}: {len(values)} frames', flush=True)
         for length in LENGTHS:
-            common = dict(source_mode=args.mode, style_name=style, length=length, baseline_length=100,
-                          input_space=args.input_space, repeated_frame=args.frame if args.mode == 'official_sequence' else 0)
-            embed_rows.append(dict(common, embedding_dim=config.d_style,
-                                   distance_to_len100=float(np.linalg.norm(mus[length]-mus[100]))))
+            common = dict(source_mode='official_dynamic', style_name=style,
+                          length=length, baseline_length=100)
+            distance = float(np.linalg.norm(mus[length] - mus[100]))
             mvd = np.linalg.norm(meshes[length]-meshes[100], axis=-1).mean(dtype=np.float64)*1000
+            if not np.isfinite([distance, mvd]).all() or (length == 100 and (distance != 0 or mvd != 0)):
+                raise ValueError(f'{style} L={length}: invalid distance to baseline')
+            embed_rows.append(dict(common, embedding_dim=config.d_style, distance_to_len100=distance))
             motion_rows.append(dict(common, num_frames_generated=len(meshes[length]), mvd_to_len100_mm=mvd,
                                     audio_name='FAST.wav', identity_name='zero shape', style_seed=42, diffusion_seed=43))
     export(out, 'embedding', embed_rows, 'distance_to_len100', 'Embedding distance to L=100')
@@ -142,42 +156,21 @@ def run(args, sources, out, mean, std):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--mode', choices=['local_raw','official_sequence'], default='local_raw')
-    parser.add_argument('--references', type=Path)
-    parser.add_argument('--input-space', choices=['raw','normalized'])
-    parser.add_argument('--frame', type=int, help='Repeat this zero-based official frame instead of taking prefixes')
+    parser.add_argument('--references', type=Path, default=REFS)
     parser.add_argument('--output', type=Path, help='New result directory')
     args = parser.parse_args()
-    local = args.mode == 'local_raw'
-    if local:
-        if args.frame is not None or args.input_space == 'normalized':
-            parser.error('Local mode requires raw, single-frame inputs')
-        args.input_space = 'raw'
-        files = {s: (args.references or REFS) / f'{s}_style_raw_1x106.npy' for s in NAMES}
-        name = 'provisional_local'
-    else:
-        if args.references is None or args.input_space is None:
-            parser.error('Official mode requires --references and --input-space')
-        files = {p.stem: p for p in sorted(args.references.glob('*.npy'))}
-        name = 'official_dynamic' if args.frame is None else f'official_repeated_frame_{args.frame}'
-    target = args.output or OUTPUT / name
+    target = args.output or OUTPUT
     if target.exists():
         parser.error(f'{target} already exists; use --output for a new run')
-    with np.load(ROOT / 'coef_stats.npz') as stats:
-        mean, std = [np.concatenate((stats['exp_'+k], stats['pose_'+k])) for k in ('mean','std')]
-    sources = {}
-    for style, path in files.items():
-        refs = build(path, local, args.input_space, args.frame, mean, std)
-        if refs is not None:
-            sources[style] = refs
-    if not sources:
-        parser.error('No eligible references')
+    references, mean, std = load_inputs(args.references, NAMES)
+    sources = {style: {length: subsample(sequence, length) for length in LENGTHS}
+               for style, sequence in references.items()}
     target.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=target.parent) as tmp:
         out = Path(tmp) / 'results'
         for sub in ('generated_outputs','csv','plots'):
             (out / sub).mkdir(parents=True)
-        run(args, sources, out, mean, std)
+        run(sources, out, mean, std)
         out.rename(target)
     print(target)
 

@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="350" font-family="sans-serif">
+<rect width="100%" height="100%" fill="white"/>
+<text x="20" y="26">Mean vertex displacement (mm) | official</text>
+<text x="20" y="52">A = Happy, B = Angry (50 frames per mixed block)</text>
+<path d="M65 285 H735" stroke="#ddd"/><text x="9" y="289">0.00</text>
+<path d="M65 239 H735" stroke="#ddd"/><text x="9" y="243">0.23</text>
+<path d="M65 193 H735" stroke="#ddd"/><text x="9" y="197">0.47</text>
+<path d="M65 147 H735" stroke="#ddd"/><text x="9" y="151">0.70</text>
+<path d="M65 101 H735" stroke="#ddd"/><text x="9" y="105">0.93</text>
+<rect x="98" y="100.99999999999997" width="64" height="184.00000000000003" fill="#286890"/>
+<text x="130" y="93.99999999999997" text-anchor="middle">0.931</text>
+<text x="130" y="310" text-anchor="middle">A vs AB</text>
+<rect x="230" y="260.4242750620239" width="64" height="24.575724937976076" fill="#286890"/>
+<text x="262" y="253.42427506202392" text-anchor="middle">0.124</text>
+<text x="262" y="310" text-anchor="middle">B vs AB</text>
+<rect x="362" y="106.08649489767325" width="64" height="178.91350510232675" fill="#286890"/>
+<text x="394" y="99.08649489767325" text-anchor="middle">0.905</text>
+<text x="394" y="310" text-anchor="middle">A vs BA</text>
+<rect x="494" y="244.363085322698" width="64" height="40.636914677302" fill="#286890"/>
+<text x="526" y="237.363085322698" text-anchor="middle">0.206</text>
+<text x="526" y="310" text-anchor="middle">B vs BA</text>
+<rect x="626" y="264.24210057949267" width="64" height="20.757899420507357" fill="#ac451c"/>
+<text x="658" y="257.24210057949267" text-anchor="middle">0.105</text>
+<text x="658" y="310" text-anchor="middle">AB vs BA</text>
+</svg>

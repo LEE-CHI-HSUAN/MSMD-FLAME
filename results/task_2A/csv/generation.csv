@@ -1,0 +1,10 @@
+source_mode,style_name,length,baseline_length,num_frames_generated,mvd_to_len100_mm,audio_name,identity_name,style_seed,diffusion_seed
+official_dynamic,neutral,25,100,333,0.48699416368723,FAST.wav,zero shape,42,43
+official_dynamic,neutral,50,100,333,0.39362067644249366,FAST.wav,zero shape,42,43
+official_dynamic,neutral,100,100,333,0.0,FAST.wav,zero shape,42,43
+official_dynamic,happy,25,100,333,0.5714644169229169,FAST.wav,zero shape,42,43
+official_dynamic,happy,50,100,333,0.6042321435444288,FAST.wav,zero shape,42,43
+official_dynamic,happy,100,100,333,0.0,FAST.wav,zero shape,42,43
+official_dynamic,angry,25,100,333,0.6148420252684542,FAST.wav,zero shape,42,43
+official_dynamic,angry,50,100,333,0.6782955269903131,FAST.wav,zero shape,42,43
+official_dynamic,angry,100,100,333,0.0,FAST.wav,zero shape,42,43
