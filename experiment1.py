@@ -1,9 +1,10 @@
-﻿"""Measure the final-step style basis contribution on five dynamic references."""
+"""Measure the final-step style basis contribution on five dynamic references."""
 import argparse
 import csv
 import math
 import os
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import numpy as np
 import soundfile as sf
@@ -17,6 +18,7 @@ from inference import infer_coefficients, infer_style_code, load_model_and_style
 
 REFERENCE_IDS = ('andor_angry', 'lighthouse_sad', 'shaq_smirk', 'tga_happy', 'thebear_neutral')
 OUTPUT = ROOT / 'results'
+SEED_PAIRS = [(42, 43), (100, 101), (200, 201), (300, 301), (400, 401)]
 
 
 def load_references(directory):
@@ -63,53 +65,90 @@ def measure(references):
     identity = torch.zeros(1, 100, device='cuda')
     expected = (1, len(wav) * args.fps // rate, 106)
     rows = []
-    for name, reference in references.items():
-        torch.manual_seed(42)
-        style = infer_style_code(encoder, torch.from_numpy(reference).cuda()[None], args)
-        torch.manual_seed(43)
-        motion, primary, contribution, combined = infer_coefficients(
-            model, args, audio, identity, style_feat=style, cfg_cond=[], return_components=True)
-        if any(x.shape != expected or not x.isfinite().all()
-               for x in (motion, primary, contribution, combined)):
-            raise ValueError(f'{name}: invalid sampled motion or final prediction')
-        p, c, total, final = (x[0, :, :100] for x in (primary, contribution, combined, motion))
-        torch.testing.assert_close(p + c, total, rtol=0, atol=0, msg=f'{name}: P + C mismatch')
-        torch.testing.assert_close(total, final, rtol=1e-5, atol=1e-6,
-                                   msg=f'{name}: combined prediction differs from sampled motion')
-        p_norm = torch.linalg.matrix_norm(p.double(), ord='fro').item()
-        c_norm = torch.linalg.matrix_norm(c.double(), ord='fro').item()
-        denominator = p_norm + c_norm
-        rows.append(dict(reference_id=name, P_norm=p_norm, C_norm=c_norm,
-                         r=c_norm / denominator if denominator else math.nan))
-        print(f'{name}: {expected[1]} verified frames', flush=True)
+    for style_seed, diffusion_seed in SEED_PAIRS:
+        print(f"Seeds {style_seed}, {diffusion_seed}", flush=True)
+        for name, reference in references.items():
+            torch.manual_seed(style_seed)
+            style = infer_style_code(encoder, torch.from_numpy(reference).cuda()[None], args)
+            torch.manual_seed(diffusion_seed)
+            motion, primary, contribution, combined = infer_coefficients(
+                model, args, audio, identity, style_feat=style, cfg_cond=[], return_components=True)
+            if any(x.shape != expected or not x.isfinite().all()
+                   for x in (motion, primary, contribution, combined)):
+                raise ValueError(f'{name}: invalid sampled motion or final prediction')
+            p, c, total, final = (x[0, :, :100] for x in (primary, contribution, combined, motion))
+            torch.testing.assert_close(p + c, total, rtol=0, atol=0, msg=f'{name}: P + C mismatch')
+            torch.testing.assert_close(total, final, rtol=1e-5, atol=1e-6,
+                                       msg=f'{name}: combined prediction differs from sampled motion')
+            p_norm = torch.linalg.matrix_norm(p.double(), ord='fro').item()
+            c_norm = torch.linalg.matrix_norm(c.double(), ord='fro').item()
+            denominator = p_norm + c_norm
+            rows.append(dict(reference_id=name, style_seed=style_seed, diffusion_seed=diffusion_seed,
+                             P_norm=p_norm, C_norm=c_norm,
+                             r=c_norm / denominator if denominator else math.nan))
+            print(f'{name}: {expected[1]} verified frames', flush=True)
     return rows
 
 
-def write_results(rows):
-    OUTPUT.mkdir(parents=True, exist_ok=True)
-    with (OUTPUT / 'ratio.csv').open('w', newline='', encoding='utf-8') as handle:
-        writer = csv.DictWriter(handle, fieldnames=('reference_id', 'P_norm', 'C_norm', 'r'))
+def write_csv(path, rows):
+    with path.open('w', newline='', encoding='utf-8') as handle:
+        writer = csv.DictWriter(handle, fieldnames=rows[0])
         writer.writeheader()
         writer.writerows(rows)
+
+
+def write_results(raw_rows, output):
+    rows = []
+    for name in REFERENCE_IDS:
+        trials = [row for row in raw_rows if row['reference_id'] == name]
+        summary = dict(reference_id=name)
+        for metric in ('P_norm', 'C_norm', 'r'):
+            values = np.array([row[metric] for row in trials], dtype=np.float64)
+            # A zero denominator leaves r undefined for that trial and its five-trial summary.
+            summary[f'{metric}_mean'] = float(values.mean())
+            summary[f'{metric}_std'] = float(values.std(ddof=1))
+        rows.append(summary)
 
     parts = [
         '<svg xmlns="http://www.w3.org/2000/svg" width="880" height="360" font-family="sans-serif">',
         '<rect width="100%" height="100%" fill="white"/>',
-        '<text x="24" y="30">Relative magnitude of the explicit style basis (r)</text>',
+        '<text x="24" y="30">Relative style basis magnitude (r), mean +/- 1 SD</text>',
     ]
+    finite_rows = [row for row in rows if math.isfinite(row['r_mean'])]
+    lower = min([0.0] + [row['r_mean'] - row['r_std'] for row in finite_rows])
+    upper = max([1.0] + [row['r_mean'] + row['r_std'] for row in finite_rows])
+    scale = 225 / (upper - lower)
+    zero = 285 + lower * scale
     for tick in range(6):
         y = 285 - 45 * tick
+        value = lower + (upper - lower) * tick / 5
         parts.append(f'<path d="M65 {y} H860" stroke="#ddd"/>'
-                     f'<text x="25" y="{y+5}">{tick/5:.1f}</text>')
+                     f'<text x="20" y="{y+5}">{value:.2f}</text>')
     for index, row in enumerate(rows):
         x = 141 + 156 * index
-        value = row['r']
-        height = 225 * value if math.isfinite(value) else 0
-        label = f'{value:.4f}' if math.isfinite(value) else 'undefined'
-        parts.append(f'<rect x="{x-35}" y="{285-height}" width="70" height="{height}" fill="#286890"/>')
-        parts.append(f'<text x="{x}" y="{278-height}" text-anchor="middle">{label}</text>')
+        value = row['r_mean']
+        if math.isfinite(value):
+            height = value * scale
+            y = zero - height
+            spread = row['r_std'] * scale
+            parts.append(f'<rect x="{x-35}" y="{y}" width="70" height="{height}" fill="#286890"/>')
+            parts.append(f'<path d="M{x} {y-spread} V{y+spread} M{x-5} {y-spread} h10 '
+                         f'M{x-5} {y+spread} h10" stroke="#222" fill="none"/>')
+            label = f'{value:.4f}'
+            label_y = y - spread - 7
+        else:
+            label, label_y = 'undefined', zero - 7
+        parts.append(f'<text x="{x}" y="{label_y}" text-anchor="middle">{label}</text>')
         parts.append(f'<text x="{x}" y="311" text-anchor="middle">{row["reference_id"]}</text>')
-    (OUTPUT / 'ratio.svg').write_text('\n'.join(parts + ['</svg>']), encoding='utf-8')
+
+    output.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=output, prefix='.task1-') as temporary:
+        staged = Path(temporary)
+        write_csv(staged / 'ratio_raw.csv', raw_rows)
+        write_csv(staged / 'ratio.csv', rows)
+        (staged / 'ratio.svg').write_text('\n'.join(parts + ['</svg>']), encoding='utf-8')
+        for file in staged.iterdir():
+            file.replace(output / file.name)
 
 
 def main():
@@ -118,7 +157,7 @@ def main():
     parser.add_argument('--references', type=Path, default=ROOT / 'face',
                         help='Directory of raw references (default: face/)')
     args = parser.parse_args()
-    write_results(measure(load_references(args.references)))
+    write_results(measure(load_references(args.references)), OUTPUT)
 
 
 if __name__ == '__main__':
