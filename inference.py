@@ -109,7 +109,8 @@ def infer_coefficients(
     dynamic_threshold=None,
     *,
     style_basis_scale=None,
-) -> torch.Tensor:
+    return_components=False,
+) -> torch.Tensor | tuple[torch.Tensor, ...]:
     """
     Run autoregressive inference over the full audio sequence.
 
@@ -127,7 +128,11 @@ def infer_coefficients(
 
     Returns:
         Stitched final sampled motion. An explicit scale selects the controlled sampler.
+        With return_components, also return stitched primary, contribution and
+        combined predictions from the final denoising step of each window.
     """
+    if return_components and style_basis_scale is not None:
+        raise ValueError('Component extraction requires the original sampler.')
     if style_basis_scale is not None:
         if style_basis_scale not in (0, 1, 2) or cfg_cond or dynamic_threshold is not None:
             raise ValueError('Basis sensitivity inference requires scale 0, 1 or 2, without CFG or thresholding.')
@@ -144,6 +149,7 @@ def infer_coefficients(
 
     audio_feat = model.extract_audio_feature(audio, args.n_motions * n_subdivision)
     windows = []
+    component_windows = []
     prev_motion_feat = None
     prev_audio_feat = None
     noise = None
@@ -167,7 +173,10 @@ def infer_coefficients(
         context = dict(indicator=indicator, cfg_mode=cfg_mode, cfg_cond=cfg_cond,
                        cfg_scale=cfg_scale, dynamic_threshold=dynamic_threshold)
         inputs = (audio_in, shape_coef, sf, prev_motion_feat, prev_audio_feat, noise)
-        if style_basis_scale is None:
+        if return_components:
+            motion_feat, noise, prev_audio_feat, components = model.sample(
+                *inputs, **context, return_components=True)
+        elif style_basis_scale is None:
             motion_feat, noise, prev_audio_feat = model.sample(*inputs, **context)
         else:
             motion_feat, noise, prev_audio_feat = model.sample_separate(
@@ -177,8 +186,15 @@ def infer_coefficients(
         prev_audio_feat = prev_audio_feat[:, -args.n_prev_motions:]
         valid = args.n_motions - (n_padding_frames if i == n_subdivision - 1 else 0)
         windows.append(motion_feat[:, :valid])
+        if return_components:
+            if any(component.shape != motion_feat.shape for component in components):
+                raise ValueError('Final predictions and sampled motion have different shapes.')
+            component_windows.append(tuple(component[:, :valid] for component in components))
 
-    return torch.cat(windows, dim=1)
+    motion = torch.cat(windows, dim=1)
+    if return_components:
+        return (motion, *(torch.cat(parts, dim=1) for parts in zip(*component_windows)))
+    return motion
 
 
 # ---------------------------------------------------------------------------

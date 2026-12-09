@@ -4207,7 +4207,10 @@ class DiffTalkingHead_static_dynamic_celebv_text_k_basis(nn.Module):
     @torch.no_grad()
     def sample(self, audio_or_feat, shape_feat, style_feat=None, prev_motion_feat=None, prev_audio_feat=None,
                motion_at_T=None, indicator=None, cfg_mode=None, cfg_cond=None, cfg_scale=1.15, flexibility=0,
-               dynamic_threshold=None, ret_traj=False):
+               dynamic_threshold=None, ret_traj=False, *, return_components=False):
+        if return_components and (self.target != 'sample' or not self.conditioned
+                                  or cfg_cond != [] or dynamic_threshold is not None or ret_traj):
+            raise ValueError('Component extraction requires sample prediction with CFG and thresholding disabled.')
         # Check and convert inputs
         batch_size = audio_or_feat.shape[0]
 
@@ -4315,8 +4318,15 @@ class DiffTalkingHead_static_dynamic_celebv_text_k_basis(nn.Module):
             t = int(t)
             step_in = torch.tensor([t] * batch_size, device=self.device)
             step_in = torch.cat([step_in] * n_entries, dim=0)
-            results = self.denoising_net(motion_in, audio_feat_in, person_feat_in, style_feat, prev_motion_feat_in,
-                                         prev_audio_feat_in, step_in, indicator_in)
+            denoiser_inputs = (motion_in, audio_feat_in, person_feat_in, style_feat,
+                               prev_motion_feat_in, prev_audio_feat_in, step_in, indicator_in)
+            if return_components and t == 1:
+                results, primary, contribution = self.denoising_net(
+                    *denoiser_inputs, return_components=True)
+                components = tuple(x[:, -self.n_motions:].detach()
+                                   for x in (primary, contribution, results))
+            else:
+                results = self.denoising_net(*denoiser_inputs)
             # Apply thresholding if specified
             if dynamic_threshold:
                 dt_ratio, dt_min, dt_max = dynamic_threshold
@@ -4359,6 +4369,8 @@ class DiffTalkingHead_static_dynamic_celebv_text_k_basis(nn.Module):
             if not ret_traj:
                 del traj[t]
 
+        if return_components:
+            return traj[0], motion_at_T, audio_feat, components
         if ret_traj:
             return traj, motion_at_T, audio_feat
         else:
@@ -5480,7 +5492,8 @@ class DenoisingNetwork_static_dynamic_k_basis(nn.Module):
     def device(self):
         return next(self.parameters()).device
 
-    def forward(self, motion_feat, audio_feat, person_feat, static_style_feat, prev_motion_feat, prev_audio_feat, step, indicator=None, keep_separate=False):
+    def forward(self, motion_feat, audio_feat, person_feat, static_style_feat, prev_motion_feat, prev_audio_feat, step, indicator=None, keep_separate=False, *,
+                return_components=False):
         """
         Args:
             motion_feat: (N, L, d_motion). Noisy motion feature
@@ -5562,6 +5575,8 @@ class DenoisingNetwork_static_dynamic_k_basis(nn.Module):
             return dynamic_features, static_features, alphas
         else:
             motion_feat_target = dynamic_features + sumed_static_features # N, L, d_motion
+            if return_components:
+                return motion_feat_target, dynamic_features, sumed_static_features
             return motion_feat_target
 
 class DenoisingNetwork_static_dynamic_ver2(nn.Module):
