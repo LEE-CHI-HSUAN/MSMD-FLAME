@@ -10,9 +10,9 @@
 <text x="660.0" y="311" text-anchor="middle">100</text>
 <text x="287" y="345">Reference length (frames)</text>
 <circle cx="90.0" cy="104.79645387810604" r="4" fill="hsl(0,65%,39%)"/>
-<circle cx="280.0" cy="104.75347830859829" r="4" fill="hsl(0,65%,39%)"/>
+<circle cx="280.0" cy="104.75347830859832" r="4" fill="hsl(0,65%,39%)"/>
 <circle cx="660.0" cy="285.0" r="4" fill="hsl(0,65%,39%)"/>
-<polyline points="90.0,104.79645387810604 280.0,104.75347830859829 660.0,285.0" stroke="hsl(0,65%,39%)" fill="none"/>
+<polyline points="90.0,104.79645387810604 280.0,104.75347830859832 660.0,285.0" stroke="hsl(0,65%,39%)" fill="none"/>
 <text x="702" y="70" fill="hsl(0,65%,39%)">neutral</text>
 <circle cx="90.0" cy="80.06550091539097" r="4" fill="hsl(137,65%,39%)"/>
 <circle cx="280.0" cy="65.0" r="4" fill="hsl(137,65%,39%)"/>

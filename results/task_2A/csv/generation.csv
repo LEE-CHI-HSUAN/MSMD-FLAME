@@ -1,10 +1,10 @@
-source_mode,style_name,length,baseline_length,num_frames_generated,mvd_to_len100_mm,audio_name,identity_name,style_seed,diffusion_seed
-official_dynamic,neutral,25,100,333,0.48699416368723,FAST.wav,zero shape,42,43
-official_dynamic,neutral,50,100,333,0.39362067644249366,FAST.wav,zero shape,42,43
-official_dynamic,neutral,100,100,333,0.0,FAST.wav,zero shape,42,43
-official_dynamic,happy,25,100,333,0.5714644169229169,FAST.wav,zero shape,42,43
-official_dynamic,happy,50,100,333,0.6042321435444288,FAST.wav,zero shape,42,43
-official_dynamic,happy,100,100,333,0.0,FAST.wav,zero shape,42,43
-official_dynamic,angry,25,100,333,0.6148420252684542,FAST.wav,zero shape,42,43
-official_dynamic,angry,50,100,333,0.6782955269903131,FAST.wav,zero shape,42,43
-official_dynamic,angry,100,100,333,0.0,FAST.wav,zero shape,42,43
+source_mode,style_name,length,baseline_length,num_frames_generated,audio_name,identity_name,mvd_to_len100_mm_mean,mvd_to_len100_mm_std
+official_dynamic,neutral,25,100,333,FAST.wav,zero shape,0.48819785158322293,0.11350804954723347
+official_dynamic,neutral,50,100,333,FAST.wav,zero shape,0.393687040606681,0.08213887767593886
+official_dynamic,neutral,100,100,333,FAST.wav,zero shape,0.0,0.0
+official_dynamic,happy,25,100,333,FAST.wav,zero shape,0.6331995984430994,0.14603182453604335
+official_dynamic,happy,50,100,333,FAST.wav,zero shape,0.5986904778580614,0.09465571123379478
+official_dynamic,happy,100,100,333,FAST.wav,zero shape,0.0,0.0
+official_dynamic,angry,25,100,333,FAST.wav,zero shape,0.5573099954877722,0.1638144207505067
+official_dynamic,angry,50,100,333,FAST.wav,zero shape,0.5595303166020397,0.14295180829005824
+official_dynamic,angry,100,100,333,FAST.wav,zero shape,0.0,0.0

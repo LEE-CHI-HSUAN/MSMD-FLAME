@@ -1,29 +1,39 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="810" height="370" font-family="sans-serif">
 <rect width="100%" height="100%" fill="white"/>
-<text x="20" y="28">Mean vertex displacement (mm) | official</text>
+<text x="20" y="28">Mean vertex displacement (mm), mean +/- 1 SD | official</text>
 <path d="M72 286 H660" stroke="#ddd"/><text x="8" y="291">0.000</text>
-<path d="M72 232 H660" stroke="#ddd"/><text x="8" y="237">0.225</text>
-<path d="M72 178 H660" stroke="#ddd"/><text x="8" y="183">0.450</text>
-<path d="M72 124 H660" stroke="#ddd"/><text x="8" y="129">0.676</text>
-<path d="M72 70 H660" stroke="#ddd"/><text x="8" y="75">0.901</text>
+<path d="M72 232 H660" stroke="#ddd"/><text x="8" y="237">0.249</text>
+<path d="M72 178 H660" stroke="#ddd"/><text x="8" y="183">0.497</text>
+<path d="M72 124 H660" stroke="#ddd"/><text x="8" y="129">0.746</text>
+<path d="M72 70 H660" stroke="#ddd"/><text x="8" y="75">0.995</text>
 <text x="80.0" y="311" text-anchor="middle">0</text>
 <text x="137.0" y="311" text-anchor="middle">10</text>
 <text x="365.0" y="311" text-anchor="middle">50</text>
 <text x="593.0" y="311" text-anchor="middle">90</text>
 <text x="650.0" y="311" text-anchor="middle">100</text>
 <text x="282" y="345">Angry proportion (%)</text>
+<path d="M80.0 286.0 V286.0 M76.0 286.0 h8 M76.0 286.0 h8" stroke="#2067a6" fill="none"/>
 <circle cx="80.0" cy="286.0" r="4" fill="#2067a6"/>
-<circle cx="137.0" cy="280.23434530118624" r="4" fill="#2067a6"/>
-<circle cx="365.0" cy="200.93030695018095" r="4" fill="#2067a6"/>
-<circle cx="593.0" cy="77.49975887236505" r="4" fill="#2067a6"/>
-<circle cx="650.0" cy="70.0" r="4" fill="#2067a6"/>
-<polyline points="80.0,286.0 137.0,280.23434530118624 365.0,200.93030695018095 593.0,77.49975887236505 650.0,70.0" stroke="#2067a6" stroke-width="2" fill="none"/>
+<path d="M137.0 280.88406645158454 V282.90927990770115 M133.0 280.88406645158454 h8 M133.0 282.90927990770115 h8" stroke="#2067a6" fill="none"/>
+<circle cx="137.0" cy="281.89667317964285" r="4" fill="#2067a6"/>
+<path d="M365.0 203.34988079967306 V244.79028387507802 M361.0 203.34988079967306 h8 M361.0 244.79028387507802 h8" stroke="#2067a6" fill="none"/>
+<circle cx="365.0" cy="224.07008233737554" r="4" fill="#2067a6"/>
+<path d="M593.0 74.26520255512051 V142.21864492483903 M589.0 74.26520255512051 h8 M589.0 142.21864492483903 h8" stroke="#2067a6" fill="none"/>
+<circle cx="593.0" cy="108.24192373997977" r="4" fill="#2067a6"/>
+<path d="M650.0 70.0 V133.3124440135548 M646.0 70.0 h8 M646.0 133.3124440135548 h8" stroke="#2067a6" fill="none"/>
+<circle cx="650.0" cy="101.6562220067774" r="4" fill="#2067a6"/>
+<polyline points="80.0,286.0 137.0,281.89667317964285 365.0,224.07008233737554 593.0,108.24192373997977 650.0,101.6562220067774" stroke="#2067a6" stroke-width="2" fill="none"/>
 <text x="683" y="82" fill="#2067a6">to Neutral</text>
-<circle cx="80.0" cy="70.0" r="4" fill="#ad4919"/>
-<circle cx="137.0" cy="73.37718078465383" r="4" fill="#ad4919"/>
-<circle cx="365.0" cy="126.23143003258076" r="4" fill="#ad4919"/>
-<circle cx="593.0" cy="260.5650831400162" r="4" fill="#ad4919"/>
+<path d="M80.0 70.0 V133.3124440135548 M76.0 70.0 h8 M76.0 133.3124440135548 h8" stroke="#ad4919" fill="none"/>
+<circle cx="80.0" cy="101.6562220067774" r="4" fill="#ad4919"/>
+<path d="M137.0 72.89101565102624 V134.88438868978602 M133.0 72.89101565102624 h8 M133.0 134.88438868978602 h8" stroke="#ad4919" fill="none"/>
+<circle cx="137.0" cy="103.88770217040613" r="4" fill="#ad4919"/>
+<path d="M365.0 117.5616809591635 V169.85960756414846 M361.0 117.5616809591635 h8 M361.0 169.85960756414846 h8" stroke="#ad4919" fill="none"/>
+<circle cx="365.0" cy="143.71064426165597" r="4" fill="#ad4919"/>
+<path d="M593.0 262.7346933164353 V269.7900240051992 M589.0 262.7346933164353 h8 M589.0 269.7900240051992 h8" stroke="#ad4919" fill="none"/>
+<circle cx="593.0" cy="266.26235866081726" r="4" fill="#ad4919"/>
+<path d="M650.0 286.0 V286.0 M646.0 286.0 h8 M646.0 286.0 h8" stroke="#ad4919" fill="none"/>
 <circle cx="650.0" cy="286.0" r="4" fill="#ad4919"/>
-<polyline points="80.0,70.0 137.0,73.37718078465383 365.0,126.23143003258076 593.0,260.5650831400162 650.0,286.0" stroke="#ad4919" stroke-width="2" fill="none"/>
+<polyline points="80.0,101.6562220067774 137.0,103.88770217040613 365.0,143.71064426165597 593.0,266.26235866081726 650.0,286.0" stroke="#ad4919" stroke-width="2" fill="none"/>
 <text x="683" y="108" fill="#ad4919">to Angry</text>
 </svg>

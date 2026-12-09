@@ -17,6 +17,7 @@ os.environ.setdefault('HF_HOME', str(ROOT / '.cache/huggingface'))
 import inference
 from msmd.models.hubert import HubertModel
 
+SEED_PAIRS = [(42, 43), (100, 101), (200, 201), (300, 301), (400, 401)]
 LENGTHS = (25, 50, 100)
 OUTPUT = ROOT / 'results/task_2A'
 REFS = ROOT / 'face'
@@ -78,19 +79,62 @@ def subsample(sequence, count):
     return sequence[indices]
 
 
-def export(out, name, rows, metric, axis):
+def summarize_generation(out, raw_rows, metrics):
+    with (out / 'csv' / 'generation_raw.csv').open('w', newline='', encoding='utf-8') as handle:
+        writer = csv.DictWriter(handle, fieldnames=raw_rows[0])
+        writer.writeheader()
+        writer.writerows(raw_rows)
+    # Runs append identical condition order for each seed pair.
+    stride = len(raw_rows) // len(SEED_PAIRS)
+    summary = []
+    for index, first in enumerate(raw_rows[:stride]):
+        row = {key: value for key, value in first.items()
+               if key not in (*metrics, 'style_seed', 'diffusion_seed')}
+        for metric in metrics:
+            values = np.array([trial[metric] for trial in raw_rows[index::stride]], dtype=np.float64)
+            row[f'{metric}_mean'] = float(values.mean())
+            row[f'{metric}_std'] = float(values.std(ddof=1))
+        summary.append(row)
+    return summary
+
+
+def plot_limits(rows, metrics, uncertainty):
+    lows = [row[key] - (row[uncertainty[key]] if uncertainty else 0)
+            for row in rows for key in metrics]
+    highs = [row[key] + (row[uncertainty[key]] if uncertainty else 0)
+             for row in rows for key in metrics]
+    return min(0, *lows), max(0, *highs) or 1
+
+
+def error_bar(x, y, spread, color):
+    return (f'<path d="M{x} {y-spread} V{y+spread} M{x-4} {y-spread} h8 '
+            f'M{x-4} {y+spread} h8" stroke="{color}" fill="none"/>')
+
+
+def publish_results(staged, target):
+    # Only replace files produced by this run, preserving other local artifacts.
+    target.mkdir(parents=True, exist_ok=True)
+    for folder in staged.iterdir():
+        destination = target / folder.name
+        destination.mkdir(exist_ok=True)
+        for file in folder.iterdir():
+            file.replace(destination / file.name)
+
+
+def export(out, name, rows, metric, axis, uncertainty=None):
     with (out / 'csv' / f'{name}.csv').open('w', newline='', encoding='utf-8') as f:
         writer = csv.DictWriter(f, fieldnames=rows[0])
         writer.writeheader()
         writer.writerows(rows)
     styles = list(dict.fromkeys(row['style_name'] for row in rows))
-    ymax = max(row[metric] for row in rows) or 1
+    ymin, ymax = plot_limits(rows, (metric,), uncertainty)
+    scale = 220 / (ymax - ymin)
     height = max(380, 90 + 24 * len(styles))
     svg = [f'<svg xmlns="http://www.w3.org/2000/svg" width="900" height="{height}" font-family="sans-serif"><rect width="100%" height="100%" fill="white"/>',
            f'<text x="20" y="28">{axis} | {rows[0]["source_mode"]}</text>']
     for tick in range(5):
         y = 285 - tick * 55
-        svg.append(f'<path d="M75 {y} H680" stroke="#ddd"/><text x="8" y="{y+5}">{ymax*tick/4:.3f}</text>')
+        svg.append(f'<path d="M75 {y} H680" stroke="#ddd"/><text x="8" y="{y+5}">{ymin+(ymax-ymin)*tick/4:.3f}</text>')
     def xpos(length):
         return 90 + (length - 25) * 7.6
     for length in LENGTHS:
@@ -101,7 +145,9 @@ def export(out, name, rows, metric, axis):
         points = []
         for row in rows:
             if row['style_name'] == style:
-                x, y = xpos(row['length']), 285 - 220 * row[metric] / ymax
+                x, y = xpos(row['length']), 285 - scale * (row[metric] - ymin)
+                if uncertainty:
+                    svg.append(error_bar(x, y, scale * row[uncertainty[metric]], color))
                 points.append(f'{x},{y}')
                 svg.append(f'<circle cx="{x}" cy="{y}" r="4" fill="{color}"/>')
         svg.append(f'<polyline points="{" ".join(points)}" stroke="{color}" fill="none"/>')
@@ -123,45 +169,50 @@ def run(sources, out, mean, std):
     identity = torch.zeros(1, 100, device='cuda')
     flame = inference.FLAME(inference.FLAMEConfig).cuda().eval()
     embed_rows, motion_rows = [], []
-    for style, refs in sources.items():
-        mus, meshes = {}, {}
-        for length, ref in refs.items():
-            key = f'{style}_L{length}'
-            torch.manual_seed(42)
-            sampled, mu, logvar = encoder(torch.from_numpy(ref).cuda()[None])
-            for tensor in (sampled, mu, logvar):
-                assert tensor.shape == (1, config.d_style) and tensor.isfinite().all()
-            mus[length] = mu[0].cpu().numpy()
-            torch.manual_seed(43)
-            motion = inference.infer_coefficients(model, config, audio, identity, style_feat=sampled, cfg_cond=[])
-            assert motion.shape == (1, len(wav)*25//rate, 106) and motion.isfinite().all()
-            values = motion[0].cpu().numpy()
-            np.save(out / 'generated_outputs' / key, values)
-            meshes[length] = decode(flame, values * std + mean, identity)
-            assert meshes[length].shape == (len(values), 5023, 3)
-            print(f'{style} L={length}: {len(values)} frames', flush=True)
-        for length in LENGTHS:
-            common = dict(source_mode='official_dynamic', style_name=style,
-                          length=length, baseline_length=100)
-            distance = float(np.linalg.norm(mus[length] - mus[100]))
-            mvd = np.linalg.norm(meshes[length]-meshes[100], axis=-1).mean(dtype=np.float64)*1000
-            if not np.isfinite([distance, mvd]).all() or (length == 100 and (distance != 0 or mvd != 0)):
-                raise ValueError(f'{style} L={length}: invalid distance to baseline')
-            embed_rows.append(dict(common, embedding_dim=config.d_style, distance_to_len100=distance))
-            motion_rows.append(dict(common, num_frames_generated=len(meshes[length]), mvd_to_len100_mm=mvd,
-                                    audio_name='FAST.wav', identity_name='zero shape', style_seed=42, diffusion_seed=43))
+    for trial, (style_seed, diffusion_seed) in enumerate(SEED_PAIRS):
+        print(f"Seeds {style_seed}, {diffusion_seed}", flush=True)
+        for style, refs in sources.items():
+            mus, meshes = {}, {}
+            for length, ref in refs.items():
+                key = f'{style}_L{length}'
+                torch.manual_seed(style_seed)
+                sampled, mu, logvar = encoder(torch.from_numpy(ref).cuda()[None])
+                for tensor in (sampled, mu, logvar):
+                    assert tensor.shape == (1, config.d_style) and tensor.isfinite().all()
+                mus[length] = mu[0].cpu().numpy()
+                torch.manual_seed(diffusion_seed)
+                motion = inference.infer_coefficients(model, config, audio, identity, style_feat=sampled, cfg_cond=[])
+                assert motion.shape == (1, len(wav)*25//rate, 106) and motion.isfinite().all()
+                values = motion[0].cpu().numpy()
+                if trial == 0:
+                    np.save(out / 'generated_outputs' / key, values)
+                meshes[length] = decode(flame, values * std + mean, identity)
+                assert meshes[length].shape == (len(values), 5023, 3)
+                print(f'{style} L={length}: {len(values)} frames', flush=True)
+            for length in LENGTHS:
+                common = dict(source_mode='official_dynamic', style_name=style,
+                              length=length, baseline_length=100)
+                distance = float(np.linalg.norm(mus[length] - mus[100]))
+                mvd = np.linalg.norm(meshes[length]-meshes[100], axis=-1).mean(dtype=np.float64)*1000
+                if not np.isfinite([distance, mvd]).all() or (length == 100 and (distance != 0 or mvd != 0)):
+                    raise ValueError(f'{style} L={length}: invalid distance to baseline')
+                if trial == 0:
+                    embed_rows.append(dict(common, embedding_dim=config.d_style, distance_to_len100=distance))
+                motion_rows.append(dict(common, num_frames_generated=len(meshes[length]), mvd_to_len100_mm=mvd,
+                                        audio_name='FAST.wav', identity_name='zero shape', style_seed=style_seed, diffusion_seed=diffusion_seed))
     export(out, 'embedding', embed_rows, 'distance_to_len100', 'Embedding distance to L=100')
-    export(out, 'generation', motion_rows, 'mvd_to_len100_mm', 'Mean vertex displacement to L=100 (mm)')
+    summary = summarize_generation(out, motion_rows, ('mvd_to_len100_mm',))
+    export(out, 'generation', summary, 'mvd_to_len100_mm_mean',
+           'Mean vertex displacement to L=100 (mm), mean +/- 1 SD',
+           {'mvd_to_len100_mm_mean': 'mvd_to_len100_mm_std'})
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--references', type=Path, default=REFS)
-    parser.add_argument('--output', type=Path, help='New result directory')
+    parser.add_argument('--output', type=Path, help='Result directory (existing result files are replaced)')
     args = parser.parse_args()
     target = args.output or OUTPUT
-    if target.exists():
-        parser.error(f'{target} already exists; use --output for a new run')
     references, mean, std = load_inputs(args.references, NAMES)
     sources = {style: {length: subsample(sequence, length) for length in LENGTHS}
                for style, sequence in references.items()}
@@ -171,7 +222,7 @@ def main():
         for sub in ('generated_outputs','csv','plots'):
             (out / sub).mkdir(parents=True)
         run(sources, out, mean, std)
-        out.rename(target)
+        publish_results(out, target)
     print(target)
 
 

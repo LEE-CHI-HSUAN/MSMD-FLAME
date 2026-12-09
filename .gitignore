@@ -3,11 +3,7 @@
 __pycache__/
 *.py[cod]
 
-data/baseline/
-pretrained_models/checkpoints/
-pretrained_models/flame/*.pkl
-pretrained_models/flame/*.npy
-pretrained_models/flame/*.npz
-pretrained_models/flame/*.pdf
-
-experimental_data/task1/
+/data/baseline/
+/pretrained_models/checkpoints/
+/pretrained_models/flame/*
+!/pretrained_models/flame/README.md

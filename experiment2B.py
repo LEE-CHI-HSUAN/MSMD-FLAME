@@ -10,6 +10,7 @@ import soundfile as sf
 import torch
 
 from experiment2A import ROOT, REFS, HubertModel, inference, decode, load_inputs, subsample
+from experiment2A import SEED_PAIRS, summarize_generation, plot_limits, error_bar, publish_results
 
 PROPORTIONS = (0, 10, 50, 90, 100)
 OUTPUT = ROOT / 'results/task_2B'
@@ -22,19 +23,20 @@ def reference(neutral, angry, proportion):
     return np.concatenate((neutral_frames[:middle], angry_frames, neutral_frames[middle:]))
 
 
-def write_results(out, name, rows, columns, ylabel):
+def write_results(out, name, rows, columns, ylabel, uncertainty=None):
     with (out / 'csv' / f'{name}.csv').open('w', newline='', encoding='utf-8') as f:
         writer = csv.DictWriter(f, fieldnames=rows[0].keys())
         writer.writeheader()
         writer.writerows(rows)
 
-    ymax = max(r[col] for r in rows for col in columns) or 1
+    ymin, ymax = plot_limits(rows, columns, uncertainty)
+    scale = 216 / (ymax - ymin)
     parts = ['<svg xmlns="http://www.w3.org/2000/svg" width="810" height="370" font-family="sans-serif">',
              '<rect width="100%" height="100%" fill="white"/>',
              f'<text x="20" y="28">{ylabel} | {rows[0]["source_mode"]}</text>']
     for tick in range(5):
         y = 286 - 54 * tick
-        parts.append(f'<path d="M72 {y} H660" stroke="#ddd"/><text x="8" y="{y+5}">{ymax*tick/4:.3f}</text>')
+        parts.append(f'<path d="M72 {y} H660" stroke="#ddd"/><text x="8" y="{y+5}">{ymin+(ymax-ymin)*tick/4:.3f}</text>')
     for p in PROPORTIONS:
         parts.append(f'<text x="{80+5.7*p}" y="311" text-anchor="middle">{p}</text>')
     parts.append('<text x="282" y="345">Angry proportion (%)</text>')
@@ -42,7 +44,9 @@ def write_results(out, name, rows, columns, ylabel):
         points = []
         for row in rows:
             x = 80 + 5.7 * row['proportion']
-            y = 286 - 216 * row[col] / ymax
+            y = 286 - scale * (row[col] - ymin)
+            if uncertainty:
+                parts.append(error_bar(x, y, scale * row[uncertainty[col]], color))
             points.append(f'{x},{y}')
             parts.append(f'<circle cx="{x}" cy="{y}" r="4" fill="{color}"/>')
         parts.append(f'<polyline points="{" ".join(points)}" stroke="{color}" stroke-width="2" fill="none"/>')
@@ -67,38 +71,46 @@ def run(out, directory):
     frames = len(wav) * config.fps // rate
     identity = torch.zeros(1, 100, device='cuda')
     flame = inference.FLAME(inference.FLAMEConfig).cuda().eval()
-    mus, meshes = {}, {}
-    for p in PROPORTIONS:
-        ref = reference(neutral, angry, p)
-        torch.manual_seed(42)
-        sampled, mu, logvar = encoder(torch.from_numpy(ref).cuda()[None])
-        assert all(t.shape == (1, config.d_style) and t.isfinite().all() for t in (sampled, mu, logvar))
-        mus[p] = mu[0].cpu().numpy()
-        torch.manual_seed(43)
-        motion = inference.infer_coefficients(model, config, audio, identity, style_feat=sampled, cfg_cond=[])
-        assert motion.shape == (1, frames, 106) and motion.isfinite().all()
-        values = motion[0].cpu().numpy()
-        np.save(out / 'generated_outputs' / f'angry_{p:03d}.npy', values)
-        meshes[p] = decode(flame, values * std + mean, identity)
-        assert meshes[p].shape == (frames, 5023, 3)
-        print(f'{p}% Angry: {frames} frames', flush=True)
-
     embeddings, generation = [], []
-    for p in PROPORTIONS:
-        emb = dict(proportion=p, source_mode=mode)
-        gen = dict(proportion=p, source_mode=mode, num_frames_generated=frames, style_seed=42, diffusion_seed=43)
-        for baseline, label in ((0, 'neutral'), (100, 'angry')):
-            distance = np.linalg.norm(mus[p] - mus[baseline])
-            mvd = 1000 * np.linalg.norm(meshes[p] - meshes[baseline], axis=-1).mean(dtype=np.float64)
-            assert np.isfinite(distance) and np.isfinite(mvd)
-            if p == baseline:
-                assert distance == mvd == 0
-            emb[f'd_emb_to_{label}'] = float(distance)
-            gen[f'mvd_to_{label}_mm'] = mvd
-        embeddings.append(emb)
-        generation.append(gen)
+    for trial, (style_seed, diffusion_seed) in enumerate(SEED_PAIRS):
+        print(f"Seeds {style_seed}, {diffusion_seed}", flush=True)
+        mus, meshes = {}, {}
+        for p in PROPORTIONS:
+            ref = reference(neutral, angry, p)
+            torch.manual_seed(style_seed)
+            sampled, mu, logvar = encoder(torch.from_numpy(ref).cuda()[None])
+            assert all(t.shape == (1, config.d_style) and t.isfinite().all() for t in (sampled, mu, logvar))
+            mus[p] = mu[0].cpu().numpy()
+            torch.manual_seed(diffusion_seed)
+            motion = inference.infer_coefficients(model, config, audio, identity, style_feat=sampled, cfg_cond=[])
+            assert motion.shape == (1, frames, 106) and motion.isfinite().all()
+            values = motion[0].cpu().numpy()
+            if trial == 0:
+                np.save(out / 'generated_outputs' / f'angry_{p:03d}.npy', values)
+            meshes[p] = decode(flame, values * std + mean, identity)
+            assert meshes[p].shape == (frames, 5023, 3)
+            print(f'{p}% Angry: {frames} frames', flush=True)
+
+        for p in PROPORTIONS:
+            emb = dict(proportion=p, source_mode=mode)
+            gen = dict(proportion=p, source_mode=mode, num_frames_generated=frames, style_seed=style_seed, diffusion_seed=diffusion_seed)
+            for baseline, label in ((0, 'neutral'), (100, 'angry')):
+                distance = np.linalg.norm(mus[p] - mus[baseline])
+                mvd = 1000 * np.linalg.norm(meshes[p] - meshes[baseline], axis=-1).mean(dtype=np.float64)
+                assert np.isfinite(distance) and np.isfinite(mvd)
+                if p == baseline:
+                    assert distance == mvd == 0
+                emb[f'd_emb_to_{label}'] = float(distance)
+                gen[f'mvd_to_{label}_mm'] = mvd
+            if trial == 0:
+                embeddings.append(emb)
+            generation.append(gen)
     write_results(out, 'embedding', embeddings, ('d_emb_to_neutral', 'd_emb_to_angry'), 'Embedding L2 distance')
-    write_results(out, 'generation', generation, ('mvd_to_neutral_mm', 'mvd_to_angry_mm'), 'Mean vertex displacement (mm)')
+    metrics = ('mvd_to_neutral_mm', 'mvd_to_angry_mm')
+    summary = summarize_generation(out, generation, metrics)
+    uncertainty = {f'{metric}_mean': f'{metric}_std' for metric in metrics}
+    write_results(out, 'generation', summary, tuple(uncertainty),
+                  'Mean vertex displacement (mm), mean +/- 1 SD', uncertainty)
 
 
 def main():
@@ -107,15 +119,13 @@ def main():
     parser.add_argument('--output', type=Path, help='New output directory')
     args = parser.parse_args()
     target = args.output or OUTPUT
-    if target.exists():
-        parser.error(f'{target} exists. Select a new --output directory for a fresh run.')
     target.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=target.parent) as tmp:
         out = Path(tmp) / 'results'
         for folder in ('generated_outputs', 'csv', 'plots'):
             (out / folder).mkdir(parents=True)
         run(out, args.references)
-        out.rename(target)
+        publish_results(out, target)
 
 
 if __name__ == '__main__':

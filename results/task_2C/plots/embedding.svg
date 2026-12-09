@@ -7,19 +7,19 @@
 <path d="M65 193 H735" stroke="#ddd"/><text x="9" y="197">2.80</text>
 <path d="M65 147 H735" stroke="#ddd"/><text x="9" y="151">4.20</text>
 <path d="M65 101 H735" stroke="#ddd"/><text x="9" y="105">5.60</text>
-<rect x="98" y="101.0" width="64" height="184.0" fill="#286890"/>
-<text x="130" y="94.0" text-anchor="middle">5.599</text>
+<rect x="98" y="101.00000000000003" width="64" height="183.99999999999997" fill="#286890"/>
+<text x="130" y="94.00000000000003" text-anchor="middle">5.599</text>
 <text x="130" y="310" text-anchor="middle">A vs AB</text>
 <rect x="230" y="268.8957827175499" width="64" height="16.1042172824501" fill="#286890"/>
 <text x="262" y="261.8957827175499" text-anchor="middle">0.490</text>
 <text x="262" y="310" text-anchor="middle">B vs AB</text>
-<rect x="362" y="105.26951712957762" width="64" height="179.73048287042238" fill="#286890"/>
-<text x="394" y="98.26951712957762" text-anchor="middle">5.469</text>
+<rect x="362" y="105.26951712957765" width="64" height="179.73048287042235" fill="#286890"/>
+<text x="394" y="98.26951712957765" text-anchor="middle">5.469</text>
 <text x="394" y="310" text-anchor="middle">A vs BA</text>
-<rect x="494" y="262.28951386450564" width="64" height="22.710486135494357" fill="#286890"/>
+<rect x="494" y="262.28951386450564" width="64" height="22.710486135494353" fill="#286890"/>
 <text x="526" y="255.28951386450564" text-anchor="middle">0.691</text>
 <text x="526" y="310" text-anchor="middle">B vs BA</text>
-<rect x="626" y="277.34256747325753" width="64" height="7.657432526742464" fill="#ac451c"/>
+<rect x="626" y="277.34256747325753" width="64" height="7.657432526742463" fill="#ac451c"/>
 <text x="658" y="270.34256747325753" text-anchor="middle">0.233</text>
 <text x="658" y="310" text-anchor="middle">AB vs BA</text>
 </svg>
