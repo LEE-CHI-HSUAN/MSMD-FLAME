@@ -190,7 +190,7 @@ def load_model_and_style_encoder(model_dir: Path, checkpoint: Optional[str], dev
         (model, style_enc, model_args)
     """
     model_args = load_args(model_dir)
-    model = get_difftalkinghead_model(model_args).to(device)
+    model = get_difftalkinghead_model(model_args, device=device).to(device)
 
     checkpoints_dir = model_dir / 'checkpoints'
     if checkpoint is not None:
