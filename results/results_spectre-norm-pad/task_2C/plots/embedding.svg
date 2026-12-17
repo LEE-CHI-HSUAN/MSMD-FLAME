@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="350" font-family="sans-serif">
+<rect width="100%" height="100%" fill="white"/>
+<text x="20" y="26">Embedding L2 distance | official</text>
+<text x="20" y="52">A = Happy, B = Angry (50 frames per mixed block)</text>
+<path d="M65 285 H735" stroke="#ddd"/><text x="9" y="289">0.00</text>
+<path d="M65 239 H735" stroke="#ddd"/><text x="9" y="243">0.60</text>
+<path d="M65 193 H735" stroke="#ddd"/><text x="9" y="197">1.20</text>
+<path d="M65 147 H735" stroke="#ddd"/><text x="9" y="151">1.81</text>
+<path d="M65 101 H735" stroke="#ddd"/><text x="9" y="105">2.41</text>
+<rect x="98" y="106.69224555263378" width="64" height="178.30775444736622" fill="#286890"/>
+<text x="130" y="99.69224555263378" text-anchor="middle">2.334</text>
+<text x="130" y="310" text-anchor="middle">A vs AB</text>
+<rect x="230" y="101.0" width="64" height="184.0" fill="#286890"/>
+<text x="262" y="94.0" text-anchor="middle">2.409</text>
+<text x="262" y="310" text-anchor="middle">B vs AB</text>
+<rect x="362" y="105.56975655370476" width="64" height="179.43024344629524" fill="#286890"/>
+<text x="394" y="98.56975655370476" text-anchor="middle">2.349</text>
+<text x="394" y="310" text-anchor="middle">A vs BA</text>
+<rect x="494" y="121.52008884983644" width="64" height="163.47991115016356" fill="#286890"/>
+<text x="526" y="114.52008884983644" text-anchor="middle">2.140</text>
+<text x="526" y="310" text-anchor="middle">B vs BA</text>
+<rect x="626" y="251.0869071988736" width="64" height="33.91309280112639" fill="#ac451c"/>
+<text x="658" y="244.0869071988736" text-anchor="middle">0.444</text>
+<text x="658" y="310" text-anchor="middle">AB vs BA</text>
+</svg>

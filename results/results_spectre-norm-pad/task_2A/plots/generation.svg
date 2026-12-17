@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="380" font-family="sans-serif"><rect width="100%" height="100%" fill="white"/>
+<text x="20" y="28">Mean vertex displacement to L=100 (mm), mean +/- 1 SD | official_dynamic</text>
+<path d="M75 285 H680" stroke="#ddd"/><text x="8" y="290">0.000</text>
+<path d="M75 230 H680" stroke="#ddd"/><text x="8" y="235">0.464</text>
+<path d="M75 175 H680" stroke="#ddd"/><text x="8" y="180">0.928</text>
+<path d="M75 120 H680" stroke="#ddd"/><text x="8" y="125">1.393</text>
+<path d="M75 65 H680" stroke="#ddd"/><text x="8" y="70">1.857</text>
+<text x="90.0" y="311" text-anchor="middle">25</text>
+<text x="280.0" y="311" text-anchor="middle">50</text>
+<text x="660.0" y="311" text-anchor="middle">100</text>
+<text x="287" y="345">Reference length (frames)</text>
+<path d="M90.0 164.49291275220193 V220.78991039469955 M86.0 164.49291275220193 h8 M86.0 220.78991039469955 h8" stroke="hsl(0,65%,39%)" fill="none"/>
+<circle cx="90.0" cy="192.64141157345074" r="4" fill="hsl(0,65%,39%)"/>
+<path d="M280.0 137.45445934380598 V201.41346677008346 M276.0 137.45445934380598 h8 M276.0 201.41346677008346 h8" stroke="hsl(0,65%,39%)" fill="none"/>
+<circle cx="280.0" cy="169.43396305694472" r="4" fill="hsl(0,65%,39%)"/>
+<path d="M660.0 285.0 V285.0 M656.0 285.0 h8 M656.0 285.0 h8" stroke="hsl(0,65%,39%)" fill="none"/>
+<circle cx="660.0" cy="285.0" r="4" fill="hsl(0,65%,39%)"/>
+<polyline points="90.0,192.64141157345074 280.0,169.43396305694472 660.0,285.0" stroke="hsl(0,65%,39%)" fill="none"/>
+<text x="702" y="70" fill="hsl(0,65%,39%)">neutral</text>
+<path d="M90.0 152.66319733027535 V225.70177858035743 M86.0 152.66319733027535 h8 M86.0 225.70177858035743 h8" stroke="hsl(137,65%,39%)" fill="none"/>
+<circle cx="90.0" cy="189.1824879553164" r="4" fill="hsl(137,65%,39%)"/>
+<path d="M280.0 65.00000000000001 V241.59430582548396 M276.0 65.00000000000001 h8 M276.0 241.59430582548396 h8" stroke="hsl(137,65%,39%)" fill="none"/>
+<circle cx="280.0" cy="153.29715291274198" r="4" fill="hsl(137,65%,39%)"/>
+<path d="M660.0 285.0 V285.0 M656.0 285.0 h8 M656.0 285.0 h8" stroke="hsl(137,65%,39%)" fill="none"/>
+<circle cx="660.0" cy="285.0" r="4" fill="hsl(137,65%,39%)"/>
+<polyline points="90.0,189.1824879553164 280.0,153.29715291274198 660.0,285.0" stroke="hsl(137,65%,39%)" fill="none"/>
+<text x="702" y="94" fill="hsl(137,65%,39%)">happy</text>
+<path d="M90.0 180.90987620404752 V224.68560650973149 M86.0 180.90987620404752 h8 M86.0 224.68560650973149 h8" stroke="hsl(274,65%,39%)" fill="none"/>
+<circle cx="90.0" cy="202.7977413568895" r="4" fill="hsl(274,65%,39%)"/>
+<path d="M280.0 178.46621697863245 V231.9601304855004 M276.0 178.46621697863245 h8 M276.0 231.9601304855004 h8" stroke="hsl(274,65%,39%)" fill="none"/>
+<circle cx="280.0" cy="205.21317373206642" r="4" fill="hsl(274,65%,39%)"/>
+<path d="M660.0 285.0 V285.0 M656.0 285.0 h8 M656.0 285.0 h8" stroke="hsl(274,65%,39%)" fill="none"/>
+<circle cx="660.0" cy="285.0" r="4" fill="hsl(274,65%,39%)"/>
+<polyline points="90.0,202.7977413568895 280.0,205.21317373206642 660.0,285.0" stroke="hsl(274,65%,39%)" fill="none"/>
+<text x="702" y="118" fill="hsl(274,65%,39%)">angry</text>
+</svg>

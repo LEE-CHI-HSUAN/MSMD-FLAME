@@ -1,0 +1,10 @@
+source_mode,style_name,length,baseline_length,num_frames_generated,audio_name,identity_name,mvd_to_len100_mm_mean,mvd_to_len100_mm_std
+official_dynamic,neutral,25,100,333,FAST.wav,zero shape,0.41590357670018074,0.08327858773689936
+official_dynamic,neutral,50,100,333,FAST.wav,zero shape,0.5381927140021651,0.09314083577903427
+official_dynamic,neutral,100,100,333,FAST.wav,zero shape,0.0,0.0
+official_dynamic,happy,25,100,333,FAST.wav,zero shape,0.43905777506340044,0.11192787778853754
+official_dynamic,happy,50,100,333,FAST.wav,zero shape,0.40403315659975786,0.1106816587557162
+official_dynamic,happy,100,100,333,FAST.wav,zero shape,0.0,0.0
+official_dynamic,angry,25,100,333,FAST.wav,zero shape,0.5166268847220732,0.17392624596236772
+official_dynamic,angry,50,100,333,FAST.wav,zero shape,0.4387828957425225,0.18541896182352335
+official_dynamic,angry,100,100,333,FAST.wav,zero shape,0.0,0.0

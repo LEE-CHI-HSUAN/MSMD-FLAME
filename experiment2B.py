@@ -1,19 +1,15 @@
 """Compare five centered Angry blocks against pure Neutral and Angry."""
-import argparse
 import csv
-from pathlib import Path
-from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 import numpy as np
 import soundfile as sf
 import torch
 
-from experiment2A import ROOT, REFS, HubertModel, inference, decode, load_inputs, subsample
-from experiment2A import SEED_PAIRS, summarize_generation, plot_limits, error_bar, publish_results
+from experiment2A import ROOT, HubertModel, inference, decode, load_inputs, subsample
+from experiment2A import SEED_PAIRS, summarize_generation, plot_limits, error_bar, run_methods
 
 PROPORTIONS = (0, 10, 50, 90, 100)
-OUTPUT = ROOT / 'results/task_2B'
 
 
 def reference(neutral, angry, proportion):
@@ -113,20 +109,5 @@ def run(out, directory):
                   'Mean vertex displacement (mm), mean +/- 1 SD', uncertainty)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--references', type=Path, default=REFS)
-    parser.add_argument('--output', type=Path, help='New output directory')
-    args = parser.parse_args()
-    target = args.output or OUTPUT
-    target.parent.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=target.parent) as tmp:
-        out = Path(tmp) / 'results'
-        for folder in ('generated_outputs', 'csv', 'plots'):
-            (out / folder).mkdir(parents=True)
-        run(out, args.references)
-        publish_results(out, target)
-
-
 if __name__ == '__main__':
-    main()
+    run_methods('task_2B', run)

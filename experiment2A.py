@@ -19,8 +19,9 @@ from msmd.models.hubert import HubertModel
 
 SEED_PAIRS = [(42, 43), (100, 101), (200, 201), (300, 301), (400, 401)]
 LENGTHS = (25, 50, 100)
-OUTPUT = ROOT / 'results/task_2A'
 REFS = ROOT / 'face'
+OUTPUT = ROOT / 'results'
+METHODS = ('spectre-norm-pad', 'spectre-pad-norm', 'tracker-100')
 NAMES = {'neutral': 'thebear_neutral', 'happy': 'tga_happy', 'angry': 'andor_angry'}
 
 
@@ -46,6 +47,7 @@ def decode(flame, coefficients, identity):
 
 
 def load_inputs(directory, styles):
+    # Statistics are used only to denormalize generated motion for FLAME.
     with np.load(ROOT / 'coef_stats.npz') as stats:
         mean, std = [np.concatenate((stats['exp_' + key], stats['pose_' + key]))
                      for key in ('mean', 'std')]
@@ -56,18 +58,13 @@ def load_inputs(directory, styles):
     for style in styles:
         name = NAMES[style]
         path = directory / f'{name}.npy'
-        if not path.is_file():
-            path = directory / name / 'x_style_raw.npy'
-        raw = np.load(path, allow_pickle=False)
-        if (raw.ndim != 2 or raw.shape[1] != 106 or len(raw) < 100
-                or raw.dtype.kind != 'f' or not np.isfinite(raw).all()):
-            raise ValueError(f'{path}: expected finite floating-point (T, 106) with T >= 100')
-        raw = raw[:100]
-        if np.all(raw == raw[0]):
-            raise ValueError(f'{path}: expected a dynamic first 100 frames')
-        normalized = ((raw - mean) / (std + 1e-9)).astype(np.float32)
-        if not np.isfinite(normalized).all():
-            raise ValueError(f'{path}: normalization produced nonfinite values')
+        normalized = np.load(path, allow_pickle=False)
+        if (normalized.ndim != 2 or normalized.shape[1] != 106 or len(normalized) < 100
+                or normalized.dtype.kind != 'f'):
+            raise ValueError(f'{path}: expected floating-point (T, 106) with T >= 100')
+        normalized = normalized[:100].astype(np.float32, copy=False)
+        if not np.isfinite(normalized).all() or np.all(normalized == normalized[0]):
+            raise ValueError(f'{path}: expected finite, dynamic, normalized coefficients')
         references[style] = normalized
     return references, mean, std
 
@@ -156,7 +153,10 @@ def export(out, name, rows, metric, axis, uncertainty=None):
 
 
 @torch.inference_mode()
-def run(sources, out, mean, std):
+def run(out, directory):
+    references, mean, std = load_inputs(directory, NAMES)
+    sources = {style: {length: subsample(sequence, length) for length in LENGTHS}
+               for style, sequence in references.items()}
     cache = ROOT / '.cache/huggingface/hub/models--facebook--hubert-base-ls960'
     snapshot = cache / 'snapshots' / (cache / 'refs/main').read_text().strip()
     loader = HubertModel.from_pretrained
@@ -207,24 +207,27 @@ def run(sources, out, mean, std):
            {'mvd_to_len100_mm_mean': 'mvd_to_len100_mm_std'})
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--references', type=Path, default=REFS)
-    parser.add_argument('--output', type=Path, help='Result directory (existing result files are replaced)')
+def run_methods(task, runner):
+    parser = argparse.ArgumentParser(description=f'Run {task} with normalized style references')
+    parser.add_argument('--references', type=Path, default=REFS,
+                        help='Root containing normalized face_<method> directories')
+    parser.add_argument('--output', type=Path, default=OUTPUT, help='Results root')
+    parser.add_argument('--method', choices=METHODS, help='Run only this reference pipeline')
     args = parser.parse_args()
-    target = args.output or OUTPUT
-    references, mean, std = load_inputs(args.references, NAMES)
-    sources = {style: {length: subsample(sequence, length) for length in LENGTHS}
-               for style, sequence in references.items()}
-    target.parent.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=target.parent) as tmp:
-        out = Path(tmp) / 'results'
-        for sub in ('generated_outputs','csv','plots'):
-            (out / sub).mkdir(parents=True)
-        run(sources, out, mean, std)
-        publish_results(out, target)
-    print(target)
+    methods = (args.method,) if args.method else METHODS
+    for method in methods:
+        reference_dir = args.references / f'face_{method}'
+        target = args.output / f'results_{method}' / task
+        target.parent.mkdir(parents=True, exist_ok=True)
+        print(f'{task}: {method}', flush=True)
+        with TemporaryDirectory(dir=target.parent, prefix='.task2-') as tmp:
+            out = Path(tmp)
+            for folder in ('generated_outputs', 'csv', 'plots'):
+                (out / folder).mkdir()
+            runner(out, reference_dir)
+            publish_results(out, target)
+        print(target)
 
 
 if __name__ == '__main__':
-    main()
+    run_methods('task_2A', run)

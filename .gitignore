@@ -7,3 +7,4 @@ __pycache__/
 /pretrained_models/checkpoints/
 /pretrained_models/flame/*
 !/pretrained_models/flame/README.md
+/results/results_*/.task2-*/

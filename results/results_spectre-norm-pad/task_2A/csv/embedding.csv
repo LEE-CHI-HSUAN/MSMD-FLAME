@@ -1,0 +1,10 @@
+source_mode,style_name,length,baseline_length,embedding_dim,distance_to_len100
+official_dynamic,neutral,25,100,256,4.430328369140625
+official_dynamic,neutral,50,100,256,4.857178688049316
+official_dynamic,neutral,100,100,256,0.0
+official_dynamic,happy,25,100,256,3.6689066886901855
+official_dynamic,happy,50,100,256,3.6773650646209717
+official_dynamic,happy,100,100,256,0.0
+official_dynamic,angry,25,100,256,8.78846263885498
+official_dynamic,angry,50,100,256,11.638981819152832
+official_dynamic,angry,100,100,256,0.0

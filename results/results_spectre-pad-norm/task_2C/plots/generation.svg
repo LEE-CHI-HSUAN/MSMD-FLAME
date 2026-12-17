@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="350" font-family="sans-serif">
+<rect width="100%" height="100%" fill="white"/>
+<text x="20" y="26">Mean vertex displacement (mm), mean +/- 1 SD | official</text>
+<text x="20" y="52">A = Happy, B = Angry (50 frames per mixed block)</text>
+<path d="M65 285 H735" stroke="#ddd"/><text x="9" y="289">0.00</text>
+<path d="M65 239 H735" stroke="#ddd"/><text x="9" y="243">0.14</text>
+<path d="M65 193 H735" stroke="#ddd"/><text x="9" y="197">0.28</text>
+<path d="M65 147 H735" stroke="#ddd"/><text x="9" y="151">0.41</text>
+<path d="M65 101 H735" stroke="#ddd"/><text x="9" y="105">0.55</text>
+<rect x="98" y="170.43682920027328" width="64" height="114.5631707997267" fill="#286890"/>
+<path d="M130 123.96142713946563 V216.91223126108093 M126 123.96142713946563 h8 M126 216.91223126108093 h8" stroke="#222" fill="none"/>
+<text x="130" y="310" text-anchor="middle">A vs AB</text>
+<rect x="230" y="162.99956916839056" width="64" height="122.00043083160945" fill="#286890"/>
+<path d="M262 101.00393178882291 V224.99520654795822 M258 101.00393178882291 h8 M258 224.99520654795822 h8" stroke="#222" fill="none"/>
+<text x="262" y="310" text-anchor="middle">B vs AB</text>
+<rect x="362" y="167.08872950842272" width="64" height="117.91127049157727" fill="#286890"/>
+<path d="M394 119.81074599967079 V214.36671301717465 M390 119.81074599967079 h8 M390 214.36671301717465 h8" stroke="#222" fill="none"/>
+<text x="394" y="310" text-anchor="middle">A vs BA</text>
+<rect x="494" y="167.7229077984715" width="64" height="117.2770922015285" fill="#286890"/>
+<path d="M526 101.00000000000001 V234.44581559694302 M522 101.00000000000001 h8 M522 234.44581559694302 h8" stroke="#222" fill="none"/>
+<text x="526" y="310" text-anchor="middle">B vs BA</text>
+<rect x="626" y="261.7543191712096" width="64" height="23.245680828790416" fill="#ac451c"/>
+<path d="M658 255.75133218063152 V267.7573061617877 M654 255.75133218063152 h8 M654 267.7573061617877 h8" stroke="#222" fill="none"/>
+<text x="658" y="310" text-anchor="middle">AB vs BA</text>
+</svg>

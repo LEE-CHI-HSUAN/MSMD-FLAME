@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="810" height="370" font-family="sans-serif">
+<rect width="100%" height="100%" fill="white"/>
+<text x="20" y="28">Embedding L2 distance | official</text>
+<path d="M72 286 H660" stroke="#ddd"/><text x="8" y="291">0.000</text>
+<path d="M72 232 H660" stroke="#ddd"/><text x="8" y="237">1.346</text>
+<path d="M72 178 H660" stroke="#ddd"/><text x="8" y="183">2.693</text>
+<path d="M72 124 H660" stroke="#ddd"/><text x="8" y="129">4.039</text>
+<path d="M72 70 H660" stroke="#ddd"/><text x="8" y="75">5.385</text>
+<text x="80.0" y="311" text-anchor="middle">0</text>
+<text x="137.0" y="311" text-anchor="middle">10</text>
+<text x="365.0" y="311" text-anchor="middle">50</text>
+<text x="593.0" y="311" text-anchor="middle">90</text>
+<text x="650.0" y="311" text-anchor="middle">100</text>
+<text x="282" y="345">Angry proportion (%)</text>
+<circle cx="80.0" cy="286.0" r="4" fill="#2067a6"/>
+<circle cx="137.0" cy="197.89879852109328" r="4" fill="#2067a6"/>
+<circle cx="365.0" cy="135.80925163196488" r="4" fill="#2067a6"/>
+<circle cx="593.0" cy="91.29489271409278" r="4" fill="#2067a6"/>
+<circle cx="650.0" cy="70.0" r="4" fill="#2067a6"/>
+<polyline points="80.0,286.0 137.0,197.89879852109328 365.0,135.80925163196488 593.0,91.29489271409278 650.0,70.0" stroke="#2067a6" stroke-width="2" fill="none"/>
+<text x="683" y="82" fill="#2067a6">to Neutral</text>
+<circle cx="80.0" cy="70.0" r="4" fill="#ad4919"/>
+<circle cx="137.0" cy="146.03153532379153" r="4" fill="#ad4919"/>
+<circle cx="365.0" cy="214.40893297778558" r="4" fill="#ad4919"/>
+<circle cx="593.0" cy="254.75436205943325" r="4" fill="#ad4919"/>
+<circle cx="650.0" cy="286.0" r="4" fill="#ad4919"/>
+<polyline points="80.0,70.0 137.0,146.03153532379153 365.0,214.40893297778558 593.0,254.75436205943325 650.0,286.0" stroke="#ad4919" stroke-width="2" fill="none"/>
+<text x="683" y="108" fill="#ad4919">to Angry</text>
+</svg>
