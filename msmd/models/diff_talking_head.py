@@ -31,6 +31,12 @@ def get_difftalkinghead_model(args, device='cuda'):
         # when vae_style is false, the diffposetalk module expects a style encoder checkpoint
         vae_style = False
 
+    if style_enc_style == "vae2_qformer_multi_token":
+        legacy_dataset = args.dataset_type.startswith('HDTF_TFHP') or args.dataset_type == 'flame_mead_ravdess'
+        if legacy_dataset or generator_model_style not in (
+                "diffposetalk_static_dynamic_k_basis", "diffposetalk_static_dynamic_k_basis_no_head_alpha"):
+            raise ValueError("vae2_qformer_multi_token requires the CelebV MSMD k-basis generator")
+
     if generator_model_style == "diffposetalk_static_dynamic":
         if args.dataset_type[:9] == 'HDTF_TFHP' or args.dataset_type == "flame_mead_ravdess":
             return DiffTalkingHead_static_dynamic(args, device, vae_style)
@@ -4001,6 +4007,9 @@ class DiffTalkingHead_static_dynamic_celebv_text_k_basis(nn.Module):
         self.architecture = args.architecture
         self.use_style = (args.style_enc_ckpt is not None) or vae_style
         self.conditioned = conditioned
+        self.multi_token_style = getattr(args, 'style_enc_model_style', None) == 'vae2_qformer_multi_token'
+        if self.multi_token_style and not (self.conditioned and self.use_style):
+            raise ValueError('Multi-token style requires a style-conditioned k-basis model')
         self.motion_feat_dim = 106
         self.denoisingnset_version = denoisingnset_version
         self.use_head_alpha = use_head_alpha
@@ -4052,7 +4061,7 @@ class DiffTalkingHead_static_dynamic_celebv_text_k_basis(nn.Module):
         self.cfg_mode = args.cfg_mode
         guiding_conditions = args.guiding_conditions.split(',') if args.guiding_conditions else []
         self.guiding_conditions = [cond for cond in guiding_conditions if cond in ['style', 'audio']]
-        if 'style' in self.guiding_conditions:
+        if 'style' in self.guiding_conditions or self.multi_token_style:
             if not self.use_style:
                 raise ValueError('Cannot use style guiding without enabling it!')
             self.null_style_feat = nn.Parameter(torch.randn(1, 1, self.style_feat_dim))
@@ -4067,6 +4076,21 @@ class DiffTalkingHead_static_dynamic_celebv_text_k_basis(nn.Module):
     def device(self):
         return next(self.parameters()).device
 
+    def _validate_style_tokens(self, style_tokens, batch_size):
+        if (style_tokens.ndim != 3 or style_tokens.shape[0] != batch_size
+                or style_tokens.shape[1] == 0 or style_tokens.shape[2] != self.style_feat_dim):
+            raise ValueError('Expected style tokens with shape (batch, tokens, d_style)')
+
+    def _prepare_sampling_style(self, style_tokens, batch_size, cfg_cond):
+        self._validate_style_tokens(style_tokens, batch_size)
+        # Match the person-conditioning branches. The basis keeps the reference
+        # vector in every sampling branch, as in the original sampler.
+        base_tokens = self.null_style_feat.expand_as(style_tokens) if 'style' in cfg_cond else style_tokens
+        branches = [base_tokens]
+        branches.extend(style_tokens if cond == 'style' else base_tokens for cond in cfg_cond)
+        pooled = style_tokens.mean(dim=1, keepdim=True)
+        return pooled, {'style_tokens': torch.cat(branches, dim=0)}
+
     def forward(self, motion_feat, audio_or_feat, shape_feat, style_feat=None,
                 prev_motion_feat=None, prev_audio_feat=None, time_step=None, indicator=None, train_with_CFG=True, keep_separate=False):
         """
@@ -4074,7 +4098,7 @@ class DiffTalkingHead_static_dynamic_celebv_text_k_basis(nn.Module):
             motion_feat: (N, L, d_coef) motion coefficients or features
             audio_or_feat: (N, L_audio) raw audio or audio feature
             shape_feat: (N, d_shape) or (N, 1, d_shape)
-            style_feat: (N, d_style)
+            style_feat: (N, d_style), or (N, L_style, d_style) for multi-token style
             prev_motion_feat: (N, n_prev_motions, d_motion) previous motion coefficients or feature
             prev_audio_feat: (N, n_prev_motions, d_audio) previous audio features
             time_step: (N,)
@@ -4087,6 +4111,8 @@ class DiffTalkingHead_static_dynamic_celebv_text_k_basis(nn.Module):
             assert style_feat is not None, 'Missing style features!'
 
         batch_size = motion_feat.shape[0]
+        if self.multi_token_style:
+            self._validate_style_tokens(style_feat, batch_size)
 
         if audio_or_feat.ndim == 2:
             # Extract audio features
@@ -4141,6 +4167,12 @@ class DiffTalkingHead_static_dynamic_celebv_text_k_basis(nn.Module):
                                              self.null_audio_feat.expand(batch_size, self.n_motions, -1),
                                              audio_feat)
 
+        style_kwargs = {}
+        if self.multi_token_style:
+            # The CFG mask has already replaced all tokens for style-null samples.
+            style_kwargs['style_tokens'] = style_feat
+            style_feat = style_feat.mean(dim=1, keepdim=True)
+
         if style_feat is None:
             # The model only accepts audio and shape features, i.e., self.use_style = False
             person_feat = shape_feat
@@ -4162,12 +4194,20 @@ class DiffTalkingHead_static_dynamic_celebv_text_k_basis(nn.Module):
         # The reverse diffusion process
         if keep_separate:
             dynamic_features, static_features, alpha_t = self.denoising_net(motion_feat_noisy, audio_feat, person_feat, style_feat,
-                                                prev_motion_feat, prev_audio_feat, time_step, indicator, keep_separate=True)
-            motion_feat_target = dynamic_features + alpha_t * static_features
+                                                prev_motion_feat, prev_audio_feat, time_step, indicator, keep_separate=True, **style_kwargs)
+            if self.multi_token_style:
+                # Keep the checkpoint's original policy for the three head channels.
+                weights = alpha_t.unsqueeze(-1)
+                if not self.use_head_alpha:
+                    weights = torch.cat((weights.expand_as(static_features[..., :-3]),
+                                         torch.ones_like(static_features[..., -3:])), dim=-1)
+                motion_feat_target = dynamic_features + (weights * static_features).sum(dim=2)
+            else:
+                motion_feat_target = dynamic_features + alpha_t * static_features
             return eps, motion_feat_target, motion_feat.detach(), audio_feat_saved.detach(), dynamic_features, static_features, alpha_t
         else:
             motion_feat_target = self.denoising_net(motion_feat_noisy, audio_feat, person_feat, style_feat,
-                                                prev_motion_feat, prev_audio_feat, time_step, indicator)
+                                                prev_motion_feat, prev_audio_feat, time_step, indicator, **style_kwargs)
         
             return eps, motion_feat_target, motion_feat.detach(), audio_feat_saved.detach()
 
@@ -4260,6 +4300,10 @@ class DiffTalkingHead_static_dynamic_celebv_text_k_basis(nn.Module):
         if motion_at_T is None:
             motion_at_T = torch.randn((batch_size, self.n_motions, self.motion_feat_dim)).to(self.device)
 
+        style_kwargs = {}
+        if self.multi_token_style:
+            style_feat, style_kwargs = self._prepare_sampling_style(style_feat, batch_size, cfg_cond)
+
         # Prepare input for the reverse diffusion process (including optional classifier-free guidance)
         if 'audio' in cfg_cond:
             audio_feat_null = self.null_audio_feat.expand(batch_size, self.n_motions, -1)
@@ -4315,7 +4359,7 @@ class DiffTalkingHead_static_dynamic_celebv_text_k_basis(nn.Module):
             step_in = torch.tensor([t] * batch_size, device=self.device)
             step_in = torch.cat([step_in] * n_entries, dim=0)
             results = self.denoising_net(motion_in, audio_feat_in, person_feat_in, style_feat, prev_motion_feat_in,
-                                         prev_audio_feat_in, step_in, indicator_in)
+                                         prev_audio_feat_in, step_in, indicator_in, **style_kwargs)
             # Apply thresholding if specified
             if dynamic_threshold:
                 dt_ratio, dt_min, dt_max = dynamic_threshold
@@ -4420,6 +4464,10 @@ class DiffTalkingHead_static_dynamic_celebv_text_k_basis(nn.Module):
         if motion_at_T is None:
             motion_at_T = torch.randn((batch_size, self.n_motions, self.motion_feat_dim)).to(self.device)
 
+        style_kwargs = {}
+        if self.multi_token_style:
+            style_feat, style_kwargs = self._prepare_sampling_style(style_feat, batch_size, cfg_cond)
+
         # Prepare input for the reverse diffusion process (including optional classifier-free guidance)
         if 'audio' in cfg_cond:
             audio_feat_null = self.null_audio_feat.expand(batch_size, self.n_motions, -1)
@@ -4455,6 +4503,8 @@ class DiffTalkingHead_static_dynamic_celebv_text_k_basis(nn.Module):
         prev_motion_feat_in = torch.cat([prev_motion_feat] * n_entries, dim=0)
         prev_audio_feat_in = torch.cat([prev_audio_feat] * n_entries, dim=0)
         indicator_in = torch.cat([indicator] * n_entries, dim=0) if indicator is not None else None
+        if self.multi_token_style:
+            style_feat = torch.cat([style_feat] * n_entries, dim=0)
 
         traj = {self.diffusion_sched.num_steps: motion_at_T}
         alpha_traj = []
@@ -4479,7 +4529,7 @@ class DiffTalkingHead_static_dynamic_celebv_text_k_basis(nn.Module):
             step_in = torch.cat([step_in] * n_entries, dim=0)
 
             dynamic_features, static_features, alpha_t = self.denoising_net(motion_in, audio_feat_in, person_feat_in, style_feat, prev_motion_feat_in,
-                                         prev_audio_feat_in, step_in, indicator_in, keep_separate=True)
+                                         prev_audio_feat_in, step_in, indicator_in, keep_separate=True, **style_kwargs)
             # Apply modification functions if specified
             if alpah_t_modification is not None:
                 alpha_t = alpah_t_modification(alpha_t)
@@ -4631,6 +4681,10 @@ class DiffTalkingHead_static_dynamic_celebv_text_k_basis(nn.Module):
         if motion_at_T is None:
             motion_at_T = torch.randn((batch_size, self.n_motions, self.motion_feat_dim)).to(self.device)
 
+        style_kwargs = {}
+        if self.multi_token_style:
+            style_feat, style_kwargs = self._prepare_sampling_style(style_feat, batch_size, cfg_cond)
+
         # Prepare input for the reverse diffusion process (including optional classifier-free guidance)
         if 'audio' in cfg_cond:
             audio_feat_null = self.null_audio_feat.expand(batch_size, self.n_motions, -1)
@@ -4666,6 +4720,8 @@ class DiffTalkingHead_static_dynamic_celebv_text_k_basis(nn.Module):
         prev_motion_feat_in = torch.cat([prev_motion_feat] * n_entries, dim=0)
         prev_audio_feat_in = torch.cat([prev_audio_feat] * n_entries, dim=0)
         indicator_in = torch.cat([indicator] * n_entries, dim=0) if indicator is not None else None
+        if self.multi_token_style:
+            style_feat = torch.cat([style_feat] * n_entries, dim=0)
 
         traj = {self.diffusion_sched.num_steps: motion_at_T}
         alpha_traj = []
@@ -4690,7 +4746,7 @@ class DiffTalkingHead_static_dynamic_celebv_text_k_basis(nn.Module):
             step_in = torch.cat([step_in] * n_entries, dim=0)
 
             dynamic_features, static_features, alpha_t = self.denoising_net(motion_in, audio_feat_in, person_feat_in, style_feat, prev_motion_feat_in,
-                                         prev_audio_feat_in, step_in, indicator_in, keep_separate=True)
+                                         prev_audio_feat_in, step_in, indicator_in, keep_separate=True, **style_kwargs)
             # Apply modification functions if specified
             if alpha_t_modification is not None:
                 alpha_t = alpha_t_modification(alpha_t)
@@ -4852,6 +4908,10 @@ class DiffTalkingHead_static_dynamic_celebv_text_k_basis(nn.Module):
         if motion_at_T is None:
             motion_at_T = torch.randn((batch_size, self.n_motions, self.motion_feat_dim)).to(self.device)
 
+        style_kwargs = {}
+        if self.multi_token_style:
+            style_feat, style_kwargs = self._prepare_sampling_style(style_feat, batch_size, cfg_cond)
+
         # Prepare input for the reverse diffusion process (including optional classifier-free guidance)
         if 'audio' in cfg_cond:
             audio_feat_null = self.null_audio_feat.expand(batch_size, self.n_motions, -1)
@@ -4887,6 +4947,8 @@ class DiffTalkingHead_static_dynamic_celebv_text_k_basis(nn.Module):
         prev_motion_feat_in = torch.cat([prev_motion_feat] * n_entries, dim=0)
         prev_audio_feat_in = torch.cat([prev_audio_feat] * n_entries, dim=0)
         indicator_in = torch.cat([indicator] * n_entries, dim=0) if indicator is not None else None
+        if style_feat is not None:
+            style_feat = torch.cat([style_feat] * n_entries, dim=0)
 
         traj = {self.diffusion_sched.num_steps: motion_at_T}
         for t in range(self.diffusion_sched.num_steps, 0, -1):
@@ -4912,8 +4974,8 @@ class DiffTalkingHead_static_dynamic_celebv_text_k_basis(nn.Module):
 
             # ============================= Add naive inpainting guidance =============================
 
-            results = self.denoising_net(motion_in, audio_feat_in, person_feat_in, prev_motion_feat_in,
-                                         prev_audio_feat_in, step_in, indicator_in)
+            results = self.denoising_net(motion_in, audio_feat_in, person_feat_in, style_feat, prev_motion_feat_in,
+                                         prev_audio_feat_in, step_in, indicator_in, **style_kwargs)
 
             # Apply thresholding if specified
             if dynamic_threshold:
@@ -5443,6 +5505,13 @@ class DenoisingNetwork_static_dynamic_k_basis(nn.Module):
             )
 
 
+        self.style_cross_attention = None
+        if args.style_enc_model_style == 'vae2_qformer_multi_token':
+            heads = getattr(args, 'style_token_attention_heads', None)
+            self.style_cross_attention = nn.MultiheadAttention(
+                self.feature_dim, 8 if heads is None else heads, kdim=args.d_style,
+                vdim=args.d_style, batch_first=True)
+
         # Motion decoder
         self.motion_dec = nn.Sequential(
             nn.Linear(self.feature_dim, self.feature_dim // 2),
@@ -5456,7 +5525,7 @@ class DenoisingNetwork_static_dynamic_k_basis(nn.Module):
     def device(self):
         return next(self.parameters()).device
 
-    def forward(self, motion_feat, audio_feat, person_feat, static_style_feat, prev_motion_feat, prev_audio_feat, step, indicator=None, keep_separate=False):
+    def forward(self, motion_feat, audio_feat, person_feat, static_style_feat, prev_motion_feat, prev_audio_feat, step, indicator=None, keep_separate=False, *, style_tokens=None):
         """
         Args:
             motion_feat: (N, L, d_motion). Noisy motion feature
@@ -5503,7 +5572,14 @@ class DenoisingNetwork_static_dynamic_k_basis(nn.Module):
             raise ValueError(f'Unknown architecture: {self.architecture}')
 
         # Decode predicted motion feature noise / sample
-        motion_feat_target = self.motion_dec(feat_out[:, 1:])  # (N, L_p + L, d_motion)
+        motion_features = feat_out[:, 1:]
+        if self.style_cross_attention is not None:
+            if style_tokens is None:
+                raise ValueError('Multi-token denoising requires style tokens')
+            style_update, _ = self.style_cross_attention(
+                motion_features, style_tokens, style_tokens, need_weights=False)
+            motion_features = motion_features + style_update
+        motion_feat_target = self.motion_dec(motion_features)  # (N, L_p + L, d_motion)
         
 
         static_features = []

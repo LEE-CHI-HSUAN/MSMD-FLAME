@@ -40,6 +40,15 @@ def get_style_encoder(args, style_encoder_model_style="diffposetalk"):
     elif style_encoder_model_style == "vae2":
         print("training model: StyleEncoder_VAE2")
         return StyleEncoder_VAE2(args)
+    elif style_encoder_model_style == "vae2_qformer":
+        print("training model: StyleEncoder_VAE2_QFormer")
+        return StyleEncoder_VAE2_QFormer(args)
+    elif style_encoder_model_style == "vae2_qformer_tokens":
+        print("training model: StyleEncoder_VAE2_QFormerTokens")
+        return StyleEncoder_VAE2_QFormerTokens(args)
+    elif style_encoder_model_style == "vae2_qformer_multi_token":
+        print("training model: StyleEncoder_VAE2_QFormerMultiToken")
+        return StyleEncoder_VAE2_QFormerMultiToken(args)
     elif style_encoder_model_style == "vae2_with_audio_feat":
         print("training model: StyleEncoder_VAE2_with_audio_feat")
         return StyleEncoder_VAE2_with_audio_feat(args)
@@ -288,7 +297,7 @@ class StyleEncoder_VAE(nn.Module):
         return mu + eps * std
 
 class StyleEncoder_VAE2(nn.Module):
-    def __init__(self, args) -> None:
+    def __init__(self, args, *, d_style=None) -> None:
         super().__init__()
 
         self.input_dim = 106
@@ -297,7 +306,7 @@ class StyleEncoder_VAE2(nn.Module):
 
         self.motion_coef_dim = self.input_dim
         self.conv_feature_dim = 512
-        self.output_size = args.d_style * 2
+        self.output_size = 2 * (args.d_style if d_style is None else d_style)
 
         self.pre_conv_permute = Permute((0, 2, 1))
         self.post_conv_permute = Permute((0, 2, 1))
@@ -346,42 +355,86 @@ class StyleEncoder_VAE2(nn.Module):
         ]
         self.output_layers = nn.Sequential(*self.output_layers)
     
-    def forward(self, motion_coef, do_sample=False):
-        """
-        :param motion_coef: (batch_size, seq_len, motion_coef_dim)
-        :param audio: (batch_size, seq_len)
-        :return: (batch_size, feature_dim)
-        """
-        batch_size, seq_len, _ = motion_coef.shape
-        # Motion
+    def _encode_frames(self, motion_coef):
         motion_feat = self.input_layers(motion_coef)
         motion_feat = self.PE(motion_feat)
-        
         feat = self.encoder(motion_feat)
+        return self.output_layers(feat)
 
-        out = self.output_layers(feat)
+    def _pool(self, features):
+        return features.mean(dim=1)
 
-        # average pooling
-        out = out.mean(dim=1) # dim 1 is the seq_len
+    def _sample_latent(self, features):
+        mu, logvar = features.split(self.output_size // 2, dim=-1)
+        return self._reparameterize(mu, logvar), mu, logvar
 
-        mu = out[:, :self.output_size//2]
-        logvar = out[:, self.output_size//2:] # this cannot have a relu since we need negative values!!!!!
-        
-        std = torch.exp(0.5 * logvar)
-        eps = torch.randn_like(std)
-
-        # determine if we should sample or not
-        if do_sample:
-            return mu + eps * std
-        else:
-            out = mu + eps * std
-            return out, mu, logvar
-    
-    def sample(self, motion_coef):
-        out, mu, logvar = self.forward(motion_coef)
+    @staticmethod
+    def _reparameterize(mu, logvar):
         std = torch.exp(0.5 * logvar)
         eps = torch.randn_like(std)
         return mu + eps * std
+
+    def forward(self, motion_coef, do_sample=False):
+        """Encode a motion sequence into one pooled VAE style vector."""
+        pooled = self._pool(self._encode_frames(motion_coef))
+        out, mu, logvar = self._sample_latent(pooled)
+        return out if do_sample else (out, mu, logvar)
+    
+    def sample(self, motion_coef):
+        _, mu, logvar = self.forward(motion_coef)
+        return self._reparameterize(mu, logvar)
+
+
+class StyleEncoder_VAE2_QFormer(StyleEncoder_VAE2):
+    """Pool VAE2 frame features with learned queries before the VAE split."""
+
+    def __init__(self, args):
+        d_style = getattr(args, 'd_style', None)
+        super().__init__(args, d_style=256 if d_style is None else d_style)
+        token_count = getattr(args, 'style_token_count', None)
+        token_count = 4 if token_count is None else token_count
+        heads = getattr(args, 'style_token_attention_heads', None)
+        heads = 8 if heads is None else heads
+        if token_count < 1:
+            raise ValueError('style_token_count must be positive')
+        self.style_queries = nn.Parameter(torch.empty(1, token_count, self.output_size))
+        nn.init.normal_(self.style_queries, std=0.02)
+        self.style_attention = nn.MultiheadAttention(self.output_size, heads, batch_first=True)
+
+    def _attend(self, features):
+        queries = self.style_queries.expand(features.size(0), -1, -1)
+        tokens, _ = self.style_attention(queries, features, features, need_weights=False)
+        return tokens
+
+    def _pool(self, features):
+        return self._attend(features).mean(dim=1)
+
+    def forward_tokens(self, motion_coef):
+        """Return sampled style, mean and log variance, each (B, L, d_style)."""
+        tokens = self._attend(self._encode_frames(motion_coef))
+        return self._sample_latent(tokens)
+
+
+class StyleEncoder_VAE2_QFormerTokens(StyleEncoder_VAE2_QFormer):
+    """Sample per query and aggregate the sampled tokens for conditioning."""
+
+    def forward(self, motion_coef, do_sample=False):
+        tokens, mu, logvar = self.forward_tokens(motion_coef)
+        style = tokens.mean(dim=1)
+        return style if do_sample else (style, mu, logvar)
+
+    def sample(self, motion_coef):
+        _, mu, logvar = self.forward_tokens(motion_coef)
+        return self._reparameterize(mu, logvar).mean(dim=1)
+
+
+class StyleEncoder_VAE2_QFormerMultiToken(StyleEncoder_VAE2_QFormer):
+    """Pass the sampled token sequence to the diffusion model."""
+
+    def forward(self, motion_coef, do_sample=False):
+        tokens, mu, logvar = self.forward_tokens(motion_coef)
+        return tokens if do_sample else (tokens, mu, logvar)
+
 
 class StyleEncoder_VAE2_with_audio_feat(nn.Module):
     def __init__(self, args) -> None:

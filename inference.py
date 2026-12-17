@@ -105,7 +105,7 @@ def infer_coefficients(
         audio:        Float tensor of shape [1, audio_samples] at 16 kHz.
         shape_coef:   Float tensor of shape [1, 100] (FLAME shape coefficients).
         audio_unit:   Audio samples per motion frame (640 for 25 fps at 16 kHz).
-        style_feat:   Style feature tensor or list of tensors.
+        style_feat:   Style vector, token sequence or per-window list of tensors.
         cfg_mode:     Classifier-free guidance mode (None to disable).
         cfg_cond:     CFG condition list ([] to disable).
         cfg_scale:    CFG scale factor.
@@ -190,7 +190,7 @@ def load_model_and_style_encoder(model_dir: Path, checkpoint: Optional[str], dev
         (model, style_enc, model_args)
     """
     model_args = load_args(model_dir)
-    model = get_difftalkinghead_model(model_args).to(device)
+    model = get_difftalkinghead_model(model_args, device=device).to(device)
 
     checkpoints_dir = model_dir / 'checkpoints'
     if checkpoint is not None:
@@ -294,6 +294,8 @@ def main():
             coef_dim = model_args.coef_dim
         except AttributeError:
             pass
+        if getattr(model_args, 'style_enc_model_style', None) == 'vae2_qformer_multi_token':
+            coef_dim = style_enc.motion_coef_dim
         style_motion = torch.zeros(1, n_motions, coef_dim, dtype=torch.float32).to(device)
         style_feat = infer_style_code(style_enc, style_motion, model_args)
         print('Using neutral style (zero motion).')

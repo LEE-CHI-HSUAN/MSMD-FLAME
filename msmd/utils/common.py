@@ -442,18 +442,22 @@ def compute_loss_no_vert(args, is_starting_sample, shape_coef, motion_coef_gt, n
                     "head_smooth": loss_head_smooth/2,
                     "head_trans": loss_head_trans}
         return out_loss_dict
-def compute_KL_loss(mu, logvar):
+def compute_KL_loss(mu, logvar, *, average_tokens=False):
     """
     Compute the KL divergence loss.
     
     Parameters:
         mu (torch.Tensor): Mean tensor.
         logvar (torch.Tensor): Log variance tensor.
+        average_tokens (bool): Average the token axis of (B, L, d_style) inputs.
     
     Returns:
         torch.Tensor: KL divergence loss.
     """
-    return -0.5 * torch.sum(1 + logvar - mu.pow(2) - logvar.exp())    
+    terms = 1 + logvar - mu.pow(2) - logvar.exp()
+    if average_tokens:
+        terms = terms.mean(dim=1)
+    return -0.5 * torch.sum(terms)
 
 def compute_loss(args, is_starting_sample, shape_coef, motion_coef_gt, noise, target, prev_motion_coef, coef_stats,
                  flame, end_idx=None, return_dict=False):

@@ -330,7 +330,11 @@ def train(args, model: DiffTalkingHead, style_enc: Optional[StyleEncoder], train
                 raise ValueError(f"Generator Model style {args.generator_model_style} not recognized during loss computation")
 
             if args.style_enc_model_style[:3] == 'vae':
-                kl_loss = compute_KL_loss(mu_pair[i], logvar_pair[i])
+                kl_loss = compute_KL_loss(
+                    mu_pair[i], logvar_pair[i],
+                    average_tokens=args.style_enc_model_style in (
+                        'vae2_qformer_tokens', 'vae2_qformer_multi_token'),
+                )
                 loss_dict['kl_div'] = kl_loss
             if args.use_style_adherence_loss:
                 if args.use_cross_style:
@@ -728,7 +732,11 @@ def test(args, loss_weights, model: DiffTalkingHead, style_enc: Optional[StyleEn
                             
                 # compute additional losses
                 if args.style_enc_model_style[:3] == 'vae':
-                    kl_loss = compute_KL_loss(mu_pair[i], logvar_pair[i])
+                    kl_loss = compute_KL_loss(
+                        mu_pair[i], logvar_pair[i],
+                        average_tokens=args.style_enc_model_style in (
+                            'vae2_qformer_tokens', 'vae2_qformer_multi_token'),
+                    )
                     loss_dict['kl_div'] = kl_loss
                 if args.use_style_adherence_loss:
                     if args.use_cross_style:
@@ -818,7 +826,11 @@ def test(args, loss_weights, model: DiffTalkingHead, style_enc: Optional[StyleEn
             head_rot = torch.from_numpy(head_rot).to(device).unsqueeze(0).float()
             shape_coef = torch.zeros([1, 100], device=device).float()
             motion_coeff = torch.cat([expression_coef, head_rot], dim=2).float().to(device)
-            style_coeff = style_enc(motion_coeff[:, :500, :]).to(device)
+            style_reference = motion_coeff[:, :500, :]
+            if args.style_enc_model_style in ('vae2_qformer_tokens', 'vae2_qformer_multi_token'):
+                style_coeff = style_enc(style_reference, do_sample=True)
+            else:
+                style_coeff = style_enc(style_reference).to(device)
             audio = torch.from_numpy(audio).to(device).float()    
 
             ################ test code
