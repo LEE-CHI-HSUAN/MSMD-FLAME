@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="360" font-family="sans-serif">
+<rect width="100%" height="100%" fill="white"/>
+<text x="24" y="30">Relative style basis magnitude (r), mean +/- 1 SD</text>
+<path d="M65 285 H860" stroke="#ddd"/><text x="20" y="290">0.00</text>
+<path d="M65 240 H860" stroke="#ddd"/><text x="20" y="245">0.20</text>
+<path d="M65 195 H860" stroke="#ddd"/><text x="20" y="200">0.40</text>
+<path d="M65 150 H860" stroke="#ddd"/><text x="20" y="155">0.60</text>
+<path d="M65 105 H860" stroke="#ddd"/><text x="20" y="110">0.80</text>
+<path d="M65 60 H860" stroke="#ddd"/><text x="20" y="65">1.00</text>
+<rect x="106" y="277.7633880963612" width="70" height="7.236611903638762" fill="#286890"/>
+<path d="M141 276.8537319704964 V278.673044222226 M136 276.8537319704964 h10 M136 278.673044222226 h10" stroke="#222" fill="none"/>
+<text x="141" y="269.8537319704964" text-anchor="middle">0.0322</text>
+<text x="141" y="311" text-anchor="middle">andor_angry</text>
+<rect x="262" y="278.6340593865828" width="70" height="6.365940613417185" fill="#286890"/>
+<path d="M297 277.4114748992509 V279.8566438739147 M292 277.4114748992509 h10 M292 279.8566438739147 h10" stroke="#222" fill="none"/>
+<text x="297" y="270.4114748992509" text-anchor="middle">0.0283</text>
+<text x="297" y="311" text-anchor="middle">lighthouse_sad</text>
+<rect x="418" y="277.7374822823066" width="70" height="7.262517717693432" fill="#286890"/>
+<path d="M453 276.76181608475326 V278.7131484798599 M448 276.76181608475326 h10 M448 278.7131484798599 h10" stroke="#222" fill="none"/>
+<text x="453" y="269.76181608475326" text-anchor="middle">0.0323</text>
+<text x="453" y="311" text-anchor="middle">shaq_smirk</text>
+<rect x="574" y="277.0752474422648" width="70" height="7.924752557735212" fill="#286890"/>
+<path d="M609 276.25178172553404 V277.8987131589956 M604 276.25178172553404 h10 M604 277.8987131589956 h10" stroke="#222" fill="none"/>
+<text x="609" y="269.25178172553404" text-anchor="middle">0.0352</text>
+<text x="609" y="311" text-anchor="middle">tga_happy</text>
+<rect x="730" y="276.27322533459966" width="70" height="8.72677466540036" fill="#286890"/>
+<path d="M765 273.79432496440467 V278.75212570479465 M760 273.79432496440467 h10 M760 278.75212570479465 h10" stroke="#222" fill="none"/>
+<text x="765" y="266.79432496440467" text-anchor="middle">0.0388</text>
+<text x="765" y="311" text-anchor="middle">thebear_neutral</text>
+</svg>

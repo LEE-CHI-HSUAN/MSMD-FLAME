@@ -1,4 +1,4 @@
-"""Measure the final-step style basis contribution on five dynamic references."""
+"""Measure final-step style basis contribution for three reference pipelines."""
 import argparse
 import csv
 import math
@@ -17,32 +17,22 @@ from huggingface_hub import try_to_load_from_cache
 from inference import infer_coefficients, infer_style_code, load_model_and_style_encoder
 
 REFERENCE_IDS = ('andor_angry', 'lighthouse_sad', 'shaq_smirk', 'tga_happy', 'thebear_neutral')
+METHODS = ('spectre-norm-pad', 'spectre-pad-norm', 'tracker-100')
 OUTPUT = ROOT / 'results'
 SEED_PAIRS = [(42, 43), (100, 101), (200, 201), (300, 301), (400, 401)]
 
 
 def load_references(directory):
-    with np.load(ROOT / 'coef_stats.npz') as stats:
-        mean = np.concatenate((stats['exp_mean'], stats['pose_mean']))
-        std = np.concatenate((stats['exp_std'], stats['pose_std']))
-    if (mean.shape != (106,) or std.shape != (106,) or not np.isfinite([mean, std]).all()
-            or np.any(std < 0)):
-        raise ValueError('Invalid coefficient statistics')
-
     references = {}
     for name in REFERENCE_IDS:
         path = directory / f'{name}.npy'
-        if not path.is_file():
-            path = directory / name / 'x_style_raw.npy'
-        raw = np.load(path, allow_pickle=False)
-        if raw.ndim != 2 or raw.shape[1] != 106 or len(raw) < 100 or raw.dtype.kind != 'f':
+        normalized = np.load(path, allow_pickle=False)
+        if (normalized.ndim != 2 or normalized.shape[1] != 106
+                or len(normalized) < 100 or normalized.dtype.kind != 'f'):
             raise ValueError(f'{path}: expected floating-point (T, 106) with at least 100 frames')
-        raw = raw[:100]
-        if not np.isfinite(raw).all() or np.all(raw == raw[0]):
+        normalized = normalized[:100].astype(np.float32, copy=False)
+        if not np.isfinite(normalized).all() or np.all(normalized == normalized[0]):
             raise ValueError(f'{path}: expected a finite dynamic reference')
-        normalized = ((raw - mean) / (std + 1e-9)).astype(np.float32)
-        if not np.isfinite(normalized).all():
-            raise ValueError(f'{path}: normalization produced nonfinite values')
         references[name] = normalized
     return references
 
@@ -155,9 +145,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('command', nargs='?', choices=['run'], default='run')
     parser.add_argument('--references', type=Path, default=ROOT / 'face',
-                        help='Directory of raw references (default: face/)')
+                        help='Root containing the normalized face_<method> directories')
+    parser.add_argument('--method', choices=METHODS, help='Run only this reference pipeline')
     args = parser.parse_args()
-    write_results(measure(load_references(args.references)), OUTPUT)
+    methods = (args.method,) if args.method else METHODS
+    inputs = {method: load_references(args.references / f'face_{method}') for method in methods}
+    for method, references in inputs.items():
+        print(f'Reference pipeline: {method}', flush=True)
+        write_results(measure(references), OUTPUT / f'results_{method}')
 
 
 if __name__ == '__main__':

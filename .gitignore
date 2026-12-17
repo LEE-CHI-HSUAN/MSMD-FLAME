@@ -7,4 +7,4 @@ __pycache__/
 /pretrained_models/flame/*
 !/pretrained_models/flame/README.md
 /data/baseline/
-/results/.task1-*/
+/results/results_*/.task1-*/
