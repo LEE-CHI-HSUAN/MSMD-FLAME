@@ -9,7 +9,7 @@ import os
 import lmdb
 import numpy as np
 import torch
-import torchaudio
+import soundfile
 from torch.utils import data
 from scipy.interpolate import interp1d
 from tqdm import tqdm
@@ -21,8 +21,6 @@ import pandas as pd
 
 __dir__ = Path(__file__).parent
 
-# https://github.com/pytorch/audio/issues/2950 , https://github.com/pytorch/audio/issues/2356
-torchaudio.set_audio_backend('soundfile')
 
 warnings.filterwarnings('ignore', message='PySoundFile failed. Trying audioread instead.')
 
@@ -671,7 +669,10 @@ class LmdbDataset(data.Dataset):
                     coef_dict[coef_key].append(entry['coef'][coef_key][start_idx:end_idx])
 
                 audio_data = entry['audio']
-                audio_clip, sr = torchaudio.load(io.BytesIO(audio_data))
+                samples, sr = soundfile.read(
+                    io.BytesIO(audio_data), dtype="float32", always_2d=True
+                )
+                audio_clip = torch.from_numpy(samples.T)
                 assert sr == 16000, f'Invalid sampling rate: {sr}'
                 audio_clip = audio_clip.squeeze()
                 audio.append(audio_clip[round(start_idx * self.audio_unit):round(end_idx * self.audio_unit)])
@@ -727,8 +728,11 @@ class LmdbDataset(data.Dataset):
                     # coef_dict[coef_key].append(entry['coef'][coef_key][start_idx:end_idx])
                     coef_dict[coef_key].append(entry['coef'][coef_key])
 
-                audio_data = entry['audio']
-                audio_clip, sr = torchaudio.load(io.BytesIO(audio_data))
+                audio_data = entry["audio"]
+                samples, sr = soundfile.read(
+                    io.BytesIO(audio_data), dtype="float32", always_2d=True
+                )
+                audio_clip = torch.from_numpy(samples.T)
                 assert sr == 16000, f'Invalid sampling rate: {sr}'
                 audio_clip = audio_clip.squeeze()
                 # audio.append(audio_clip[round(start_idx * self.audio_unit):round(end_idx * self.audio_unit)])

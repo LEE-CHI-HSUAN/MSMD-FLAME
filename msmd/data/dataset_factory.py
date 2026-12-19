@@ -540,7 +540,28 @@ class DatasetFactory:
         )
         
         return train_dataset, val_dataset, train_loader, val_loader
-    
+
+    @staticmethod
+    def _ensure_ravdess_train_valid_splits(root: Path):
+        train = root / "processed_flame_param_ravdess_25fps_keys_train.txt"
+        valid = root / "processed_flame_param_ravdess_25fps_keys_valid.txt"
+        if train.exists() and valid.exists():
+            return
+        if train.exists() or valid.exists():
+            missing = valid if train.exists() else train
+            raise FileNotFoundError(
+                f"Missing {missing}; provide the matching split file"
+            )
+
+        keys = root / "processed_flame_param_ravdess_25fps_keys.txt"
+        all_keys = keys.read_text().splitlines()
+        split_idx = int(0.9 * len(all_keys))
+        import random
+
+        random.Random(42).shuffle(all_keys)
+        train.write_text("".join(f"{key}\n" for key in all_keys[:split_idx]))
+        valid.write_text("".join(f"{key}\n" for key in all_keys[split_idx:]))
+
     def _load_celebv_ravdess_flmae_full(self, cfg: Dict) -> Tuple:
         """Load full CelebV-Text + RAVDESS for FLMAE training."""
         celebv_lmdb_path = self.config.data_root / "FLAME_celebv-text/processed_flame_param/flame_param_merged.lmdb"
@@ -561,22 +582,8 @@ class DatasetFactory:
         # Handle RAVDESS splits
         ravdess_lmdb = self.config.data_root / "FLAME_ravdess/processed_flame_param_ravdess_25fps.lmdb"
         ravdess_root = self.config.data_root / 'FLAME_ravdess'
-        ravdess_split = ravdess_root / 'processed_ravdess_30fps_v3_keys_train.txt' 
-        if not os.path.exists(ravdess_split):
-            ravdess_keys = ravdess_root / "processed_flame_param_ravdess_25fps_keys.txt"
-            with open(ravdess_keys, 'r') as f:
-                all_keys = f.readlines()
-            split_idx = int(0.9 * len(all_keys))
-            import random
-            random.seed(42)
-            random.shuffle(all_keys)
-            train_keys = all_keys[:split_idx]
-            valid_keys = all_keys[split_idx:]
-            with open(ravdess_root / 'processed_flame_param_ravdess_25fps_keys_train.txt', 'w') as f:
-                f.writelines(train_keys)
-            with open(ravdess_root / 'processed_flame_param_ravdess_25fps_keys_valid.txt', 'w') as f:
-                f.writelines(valid_keys)
-        
+        self._ensure_ravdess_train_valid_splits(ravdess_root)
+
         # Validation RAVDESS
         val_dataset_ravdess = LmdbDataset(
             ravdess_lmdb, ravdess_root / 'processed_flame_param_ravdess_25fps_keys_valid.txt', stats_file,
@@ -637,22 +644,8 @@ class DatasetFactory:
         # Handle RAVDESS splits
         ravdess_lmdb = self.config.data_root / "FLAME_ravdess/processed_flame_param_ravdess_25fps.lmdb"
         ravdess_root = self.config.data_root / 'FLAME_ravdess'
-        ravdess_split = ravdess_root / 'processed_ravdess_30fps_v3_keys_train.txt' 
-        if not os.path.exists(ravdess_split):
-            ravdess_keys = ravdess_root / "processed_flame_param_ravdess_25fps_keys.txt"
-            with open(ravdess_keys, 'r') as f:
-                all_keys = f.readlines()
-            split_idx = int(0.9 * len(all_keys))
-            import random
-            random.seed(42)
-            random.shuffle(all_keys)
-            train_keys = all_keys[:split_idx]
-            valid_keys = all_keys[split_idx:]
-            with open(ravdess_root / 'processed_flame_param_ravdess_25fps_keys_train.txt', 'w') as f:
-                f.writelines(train_keys)
-            with open(ravdess_root / 'processed_flame_param_ravdess_25fps_keys_valid.txt', 'w') as f:
-                f.writelines(valid_keys)
-        
+        self._ensure_ravdess_train_valid_splits(ravdess_root)
+
         # Validation RAVDESS
         val_dataset_ravdess = LmdbDataset(
             ravdess_lmdb, ravdess_root / 'processed_flame_param_ravdess_25fps_keys_valid.txt', stats_file,

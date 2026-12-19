@@ -17,13 +17,11 @@ import librosa
 import numpy as np
 import pandas as pd
 import torch
-import torchaudio
 from scipy.interpolate import interp1d
 from torch.utils import data
 from tqdm import tqdm
 
 # Suppress audio backend warnings
-torchaudio.set_audio_backend('soundfile')
 warnings.filterwarnings('ignore', message='PySoundFile failed. Trying audioread instead.')
 
 
@@ -327,14 +325,6 @@ class LmdbDataset(BaseMotionDataset):
         if batch_overfit_size > 0:
             self.entries = self.entries[:batch_overfit_size]
         
-        # Load LMDB
-        self.lmdb_env = lmdb.open(
-            str(self.lmdb_dir),
-            readonly=True,
-            lock=False,
-            readahead=True,
-            meminit=False
-        )
         self.clip_len = 100
         self.audio_clip_len = round(self.audio_unit * self.clip_len)
         self.coef_fps = coef_fps
@@ -346,19 +336,37 @@ class LmdbDataset(BaseMotionDataset):
         self.random_crop = do_random_pad
         self.no_head_pose = no_head_pose
         self.SE = SE
-        # load all data to memory
+        # Both splits load into memory, so close the environment before the
+        # factory opens the same LMDB for the other split.
         self.data = {}
         entries_to_remove = []
-        with self.lmdb_env.begin(write=False) as txn:
+        with (
+            lmdb.open(
+                str(self.lmdb_dir),
+                readonly=True,
+                lock=False,
+                readahead=True,
+                meminit=False,
+            ) as environment,
+            environment.begin() as txn,
+        ):
             print(len(self.entries))
             for key in self.entries:
                 try:
-                    self.data[key] = (pickle.loads(txn.get(key.encode())))
-                except:
+                    self.data[key] = pickle.loads(txn.get(key.encode()))
+                except (
+                    pickle.UnpicklingError,
+                    EOFError,
+                    TypeError,
+                    ValueError,
+                    ImportError,
+                    AttributeError,
+                    IndexError,
+                ):
                     print(f"key {key} not found in lmdb")
                     entries_to_remove.append(key)
 
-        # remove entries that are not found in lmdb 
+        # remove entries that are not found in lmdb
         for key in entries_to_remove:
             self.entries.remove(key)
 
@@ -516,10 +524,11 @@ class LmdbDataset(BaseMotionDataset):
             start_frame2 = goal_each_clip_length
             end_frame2 = goal_each_clip_length * 2
 
-            # pad the audio and coef at the end 
-            expression_code = np.pad(expression_code, ((0, int(round(goal_total_length - current_clip_length))), (0, 0)), 'constant', constant_values=0)
-            pose = np.pad(pose, ((0, int(round(goal_total_length - current_clip_length))), (0, 0)), 'constant', constant_values=0)
-            audio = np.pad(audio, (0, int(round(goal_total_length * self.audio_unit)) - audio.shape[0]), 'constant', constant_values=0)
+            motion_padding = max(0, goal_total_length - current_clip_length)
+            audio_padding = max(0, self.audio_total_len - audio.shape[0])
+            expression_code = np.pad(expression_code, ((0, motion_padding), (0, 0)))
+            pose = np.pad(pose, ((0, motion_padding), (0, 0)))
+            audio = np.pad(audio, (0, audio_padding))
 
 
         expression_code_frame_0 = expression_code[start_frame1:end_frame1]
