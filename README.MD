@@ -38,6 +38,10 @@ uv sync
 source .venv/bin/activate
 ```
 
+The locked environment includes Chumpy for loading FLAME model files and Ruff
+for development. To install the dataset download tools as well, run
+`uv sync --group downloads`. This group adds `gdown` and `yt-dlp`.
+
 `uv sync` installs the PyTorch build recorded in `uv.lock`; it does not choose a different CUDA build for each machine. The standard PyPI build is GPU-enabled on Linux where supported. If that build does not work with your driver, use one of the alternatives below.
 
 Alternatively, use uv with `requirements.txt`. This path asks uv to select a compatible PyTorch backend:
@@ -46,6 +50,8 @@ Alternatively, use uv with `requirements.txt`. This path asks uv to select a com
 uv venv .venv
 uv pip install --python .venv/bin/python --torch-backend auto -r requirements.txt
 source .venv/bin/activate
+uv pip install pip setuptools wheel
+uv pip install --no-build-isolation chumpy==0.70
 ```
 
 Or use Python and pip. First install the PyTorch and torchaudio build for your machine from the [PyTorch installation guide](https://pytorch.org/get-started/locally/), then install the project requirements:
@@ -58,7 +64,7 @@ python -m pip install --no-build-isolation chumpy==0.70
 python -m pip install -r requirements.txt
 ```
 
-The uv project requires Python 3.10 or newer. The `requirements.txt` paths do not use the lockfile. CUDA-enabled PyTorch wheels include their CUDA runtime; the NVIDIA driver must support that runtime.
+The uv project targets Python 3.10. The `requirements.txt` paths do not use the lockfile. CUDA-enabled PyTorch wheels include their CUDA runtime; the NVIDIA driver must support that runtime.
 
 Check GPU execution with `python -c "import torch; print((torch.ones(1, device='cuda') + 1).cpu())"`. If it fails, choose a compatible build from the [PyTorch installation guide](https://pytorch.org/get-started/locally/).
 

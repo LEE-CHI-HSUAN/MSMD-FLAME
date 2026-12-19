@@ -6,3 +6,17 @@ pretrained_models/huggingface/
 pretrained_models/flame/*.pkl
 pretrained_models/flame/*.npz
 pretrained_models/flame/*.npy
+
+# Local dataset downloads and generated training outputs
+/data/beat2-msmd/
+/data/celebv-text/
+/data/msmd-reconstructed/
+/data/ravdess/
+/downloaded_celebvtext/
+/experiments/
+/tmp/
+
+# Local FLAME asset downloads
+/pretrained_models/flame/*.zip
+/pretrained_models/flame/download.php*
+/pretrained_models/flame/wget-log*

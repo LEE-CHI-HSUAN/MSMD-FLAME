@@ -17,7 +17,15 @@ dependencies = [
     "munch",
     "soundfile",
     "packaging",
+    "chumpy==0.70",
 ]
+
+[dependency-groups]
+dev = ["ruff"]
+downloads = ["gdown", "yt-dlp"]
+
+[tool.uv.extra-build-dependencies]
+chumpy = ["pip", "setuptools"]
 
 [tool.uv]
 package = false
