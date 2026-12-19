@@ -4083,13 +4083,18 @@ class DiffTalkingHead_static_dynamic_celebv_text_k_basis(nn.Module):
 
     def _prepare_sampling_style(self, style_tokens, batch_size, cfg_cond):
         self._validate_style_tokens(style_tokens, batch_size)
-        # Match the person-conditioning branches. The basis keeps the reference
-        # vector in every sampling branch, as in the original sampler.
+        # Use the same style in the static basis and token attention for each branch.
         base_tokens = self.null_style_feat.expand_as(style_tokens) if 'style' in cfg_cond else style_tokens
         branches = [base_tokens]
         branches.extend(style_tokens if cond == 'style' else base_tokens for cond in cfg_cond)
-        pooled = style_tokens.mean(dim=1, keepdim=True)
-        return pooled, {'style_tokens': torch.cat(branches, dim=0)}
+        branch_tokens = torch.cat(branches, dim=0)
+        return (
+            style_tokens.mean(dim=1, keepdim=True),
+            branch_tokens.mean(dim=1, keepdim=True),
+            {
+                "style_tokens": branch_tokens,
+            },
+        )
 
     def forward(self, motion_feat, audio_or_feat, shape_feat, style_feat=None,
                 prev_motion_feat=None, prev_audio_feat=None, time_step=None, indicator=None, train_with_CFG=True, keep_separate=False):
@@ -4302,7 +4307,9 @@ class DiffTalkingHead_static_dynamic_celebv_text_k_basis(nn.Module):
 
         style_kwargs = {}
         if self.multi_token_style:
-            style_feat, style_kwargs = self._prepare_sampling_style(style_feat, batch_size, cfg_cond)
+            style_feat, static_style_feat, style_kwargs = self._prepare_sampling_style(
+                style_feat, batch_size, cfg_cond
+            )
 
         # Prepare input for the reverse diffusion process (including optional classifier-free guidance)
         if 'audio' in cfg_cond:
@@ -4339,7 +4346,10 @@ class DiffTalkingHead_static_dynamic_celebv_text_k_basis(nn.Module):
         prev_motion_feat_in = torch.cat([prev_motion_feat] * n_entries, dim=0)
         prev_audio_feat_in = torch.cat([prev_audio_feat] * n_entries, dim=0)
         indicator_in = torch.cat([indicator] * n_entries, dim=0) if indicator is not None else None
-        style_feat = torch.cat([style_feat] * n_entries, dim=0) if style_feat is not None else None
+        if self.multi_token_style:
+            style_feat = static_style_feat
+        elif style_feat is not None:
+            style_feat = torch.cat([style_feat] * n_entries, dim=0)
 
         traj = {self.diffusion_sched.num_steps: motion_at_T}
         for t in range(self.diffusion_sched.num_steps, 0, -1):
@@ -4466,7 +4476,9 @@ class DiffTalkingHead_static_dynamic_celebv_text_k_basis(nn.Module):
 
         style_kwargs = {}
         if self.multi_token_style:
-            style_feat, style_kwargs = self._prepare_sampling_style(style_feat, batch_size, cfg_cond)
+            style_feat, static_style_feat, style_kwargs = self._prepare_sampling_style(
+                style_feat, batch_size, cfg_cond
+            )
 
         # Prepare input for the reverse diffusion process (including optional classifier-free guidance)
         if 'audio' in cfg_cond:
@@ -4504,7 +4516,7 @@ class DiffTalkingHead_static_dynamic_celebv_text_k_basis(nn.Module):
         prev_audio_feat_in = torch.cat([prev_audio_feat] * n_entries, dim=0)
         indicator_in = torch.cat([indicator] * n_entries, dim=0) if indicator is not None else None
         if self.multi_token_style:
-            style_feat = torch.cat([style_feat] * n_entries, dim=0)
+            style_feat = static_style_feat
 
         traj = {self.diffusion_sched.num_steps: motion_at_T}
         alpha_traj = []
@@ -4683,7 +4695,9 @@ class DiffTalkingHead_static_dynamic_celebv_text_k_basis(nn.Module):
 
         style_kwargs = {}
         if self.multi_token_style:
-            style_feat, style_kwargs = self._prepare_sampling_style(style_feat, batch_size, cfg_cond)
+            style_feat, static_style_feat, style_kwargs = self._prepare_sampling_style(
+                style_feat, batch_size, cfg_cond
+            )
 
         # Prepare input for the reverse diffusion process (including optional classifier-free guidance)
         if 'audio' in cfg_cond:
@@ -4721,7 +4735,7 @@ class DiffTalkingHead_static_dynamic_celebv_text_k_basis(nn.Module):
         prev_audio_feat_in = torch.cat([prev_audio_feat] * n_entries, dim=0)
         indicator_in = torch.cat([indicator] * n_entries, dim=0) if indicator is not None else None
         if self.multi_token_style:
-            style_feat = torch.cat([style_feat] * n_entries, dim=0)
+            style_feat = static_style_feat
 
         traj = {self.diffusion_sched.num_steps: motion_at_T}
         alpha_traj = []
@@ -4910,7 +4924,9 @@ class DiffTalkingHead_static_dynamic_celebv_text_k_basis(nn.Module):
 
         style_kwargs = {}
         if self.multi_token_style:
-            style_feat, style_kwargs = self._prepare_sampling_style(style_feat, batch_size, cfg_cond)
+            style_feat, static_style_feat, style_kwargs = self._prepare_sampling_style(
+                style_feat, batch_size, cfg_cond
+            )
 
         # Prepare input for the reverse diffusion process (including optional classifier-free guidance)
         if 'audio' in cfg_cond:
@@ -4947,7 +4963,9 @@ class DiffTalkingHead_static_dynamic_celebv_text_k_basis(nn.Module):
         prev_motion_feat_in = torch.cat([prev_motion_feat] * n_entries, dim=0)
         prev_audio_feat_in = torch.cat([prev_audio_feat] * n_entries, dim=0)
         indicator_in = torch.cat([indicator] * n_entries, dim=0) if indicator is not None else None
-        if style_feat is not None:
+        if self.multi_token_style:
+            style_feat = static_style_feat
+        elif style_feat is not None:
             style_feat = torch.cat([style_feat] * n_entries, dim=0)
 
         traj = {self.diffusion_sched.num_steps: motion_at_T}

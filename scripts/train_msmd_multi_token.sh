@@ -17,9 +17,11 @@ esac
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 DATA_ROOT=${DATA_ROOT:-data/}
-STATS_FILE=${STATS_FILE:-data/coef_stats.npz}
+DATASET_TYPE=${DATASET_TYPE:-celebv-text-full+ravdess-FLMAE}
+STATS_FILE=${STATS_FILE:-coef_stats.npz}
+PYTHON_BIN=${PYTHON_BIN:-python}
 
-exec python train_diffusion.py \
+exec "$PYTHON_BIN" train_diffusion.py \
     --exp_name "msmd_multi_token_l${token_count}" \
     --data_root "$DATA_ROOT" \
     --use_indicator \
@@ -34,7 +36,7 @@ exec python train_diffusion.py \
     --style_token_attention_heads 8 \
     --generator_model_style diffposetalk_static_dynamic_k_basis_no_head_alpha \
     --training_loss_style diffposetalk+vae \
-    --dataset_type celebv-text-full+ravdess-FLMAE \
+    --dataset_type "$DATASET_TYPE" \
     --num_workers 4 \
     --d_style 256 \
     --l_kl_div 1E-7 \

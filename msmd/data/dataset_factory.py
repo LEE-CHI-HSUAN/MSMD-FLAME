@@ -127,9 +127,9 @@ class DatasetFactory:
         'ravdess-flmae': {
             'loader': '_load_ravdess_flmae',
         },
-
-
-
+        "beat2-flame": {
+            "loader": "_load_beat2_flame",
+        },
     }
     
     def __init__(self, config: DatasetConfig):
@@ -685,7 +685,44 @@ class DatasetFactory:
         )
         
         return train_dataset, val_dataset, train_loader, val_loader
-    
+
+    def _load_beat2_flame(self, cfg: dict) -> tuple:
+        """Read the preprocessed BEAT2 splits with shared training statistics."""
+        lmdb_path = self.data_root / "motion.lmdb"
+        stats_file = self._get_stats_file() or self.data_root / "coef_stats.npz"
+        dataset_args = {
+            "coef_stats_file": stats_file,
+            "original_fps": 25,
+            "coef_fps": self.config.fps,
+            "n_motions": self.config.n_motions,
+            "rot_repr": self.config.rot_repr,
+            "no_head_pose": self.config.no_head_pose,
+            "SE": self.config.is_se,
+            "batch_overfit_size": self.config.batch_overfit_size,
+        }
+        eval_split = "test" if self.config.use_test_set else "valid"
+        val_dataset = LmdbDataset(
+            lmdb_path,
+            self.data_root / f"{eval_split}.txt",
+            **dataset_args,
+            do_random_pad=False,
+        )
+        collate_fn = get_se_collate_fn(self.config.is_se)
+        val_loader = self._create_dataloader(
+            val_dataset,
+            collate_fn=collate_fn,
+            persistent_workers=False,
+            shuffle=False,
+            drop_last=False,
+        )
+        train_dataset = train_loader = None
+        if not self.config.validation_only:
+            train_dataset = LmdbDataset(
+                lmdb_path, self.data_root / "train.txt", **dataset_args
+            )
+            train_loader = self._create_dataloader(train_dataset, collate_fn=collate_fn)
+        return train_dataset, val_dataset, train_loader, val_loader
+
     def _load_celebv_flmae_full(self, cfg: Dict) -> Tuple:
         """Load only the full CelebV-Text FLAME dataset (returns LmdbDataset)."""
         celebv_lmdb_path = self.config.data_root / "FLAME_celebv-text/processed_flame_param/flame_param_merged.lmdb"

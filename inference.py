@@ -289,13 +289,9 @@ def main():
     else:
         # Use a zero motion sequence as neutral style
         n_motions = model_args.n_motions
-        coef_dim = 67  # default for celebv-text models (100 exp + 3 jaw + head reduced)
-        try:
-            coef_dim = model_args.coef_dim
-        except AttributeError:
-            pass
-        if getattr(model_args, 'style_enc_model_style', None) == 'vae2_qformer_multi_token':
-            coef_dim = style_enc.motion_coef_dim
+        coef_dim = getattr(style_enc, "motion_coef_dim", None)
+        if coef_dim is None:
+            coef_dim = getattr(model_args, "coef_dim", None) or 67
         style_motion = torch.zeros(1, n_motions, coef_dim, dtype=torch.float32).to(device)
         style_feat = infer_style_code(style_enc, style_motion, model_args)
         print('Using neutral style (zero motion).')

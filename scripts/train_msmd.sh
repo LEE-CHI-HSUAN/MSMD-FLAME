@@ -16,13 +16,14 @@
 
 # --- Configuration ---
 EXPNAME="msmd_static_dynamic_vae_k4"
-DATA_ROOT="data/"
+DATA_ROOT=${DATA_ROOT:-data/}
+PYTHON_BIN=${PYTHON_BIN:-python}
 SCHEDULER="Warmup"
 AUDIO_MODEL="hubert"
 STYLE_ENC_MODEL_STYLE="vae2"
 GENERATOR_MODEL_STYLE="diffposetalk_static_dynamic_k_basis_no_head_alpha"
 TRAINING_LOSS_STYLE="diffposetalk+vae"
-DATASET_TYPE="celebv-text-full+ravdess-FLMAE"
+DATASET_TYPE=${DATASET_TYPE:-celebv-text-full+ravdess-FLMAE}
 NUM_WORKERS=4
 D_STYLE=256
 L_KL_DIV=1E-7
@@ -31,14 +32,14 @@ MAX_ITER=2000000
 BATCH_SIZE=16
 NUM_OF_BASIS=4
 PROB_CROSS_STYLE=0.5
-STATS_FILE="data/coef_stats.npz"
+STATS_FILE=${STATS_FILE:-coef_stats.npz}
 
 # Uncomment to resume from a checkpoint:
 # CONTINUE_FROM="experiments/dpt/${EXPNAME}-YYMMDD_HHMMSS"
 
-python train_diffusion.py \
+"$PYTHON_BIN" train_diffusion.py \
     --exp_name ${EXPNAME} \
-    --data_root ${DATA_ROOT} \
+    --data_root "$DATA_ROOT" \
     --use_indicator \
     --use_cross_style \
     --use_vertex_space \
@@ -49,7 +50,7 @@ python train_diffusion.py \
     --style_enc_model_style ${STYLE_ENC_MODEL_STYLE} \
     --generator_model_style ${GENERATOR_MODEL_STYLE} \
     --training_loss_style ${TRAINING_LOSS_STYLE} \
-    --dataset_type ${DATASET_TYPE} \
+    --dataset_type "$DATASET_TYPE" \
     --num_workers ${NUM_WORKERS} \
     --d_style ${D_STYLE} \
     --l_kl_div ${L_KL_DIV} \
@@ -58,5 +59,5 @@ python train_diffusion.py \
     --fps 25 \
     --prob_cross_style ${PROB_CROSS_STYLE} \
     --use_normalization \
-    --stats_file ${STATS_FILE}
+    --stats_file "$STATS_FILE"
     # --continue_from ${CONTINUE_FROM}

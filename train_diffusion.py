@@ -16,7 +16,7 @@ import math
 from scipy.io import wavfile
 import json
 import msmd.options.dpt as options
-import msmd.utils as utils
+from msmd.utils import common as utils
 from msmd.data import LmdbDataset, infinite_data_loader
 from msmd.models import DiffTalkingHead, StyleEncoder
 from msmd.models.diff_talking_head import DiffTalkingHead_celebv_text, get_difftalkinghead_model
@@ -97,6 +97,42 @@ def print_GPU_usage():
     print(f"Total GPU memory: {total_memory / 1024**2:.2f} MB")
     print(f"Free GPU memory: {free_memory / 1024**2:.2f} MB")
     print(f"Used GPU memory: {used_memory / 1024**2:.2f} MB")
+
+
+def uses_flame_vertex_space(dataset_type):
+    return dataset_type.startswith("HDTF_TFHP") or dataset_type in {
+        "flame_mead_ravdess",
+        "celebv-text-full+ravdess-FLMAE",
+        "celebv-text-medium+ravdess-FLMAE",
+        "beat2-flame",
+    }
+
+
+def build_training_scheduler(args, optimizer):
+    if args.scheduler not in ("Warmup", "WarmupThenDecay"):
+        return None
+    warmup_steps = args.warm_iter
+    if warmup_steps < 0:
+        raise ValueError("warm_iter must be nonnegative")
+    if args.scheduler == "Warmup":
+        return optim.lr_scheduler.LambdaLR(
+            optimizer,
+            lambda step: min(step / warmup_steps, 1.0) if warmup_steps else 1.0,
+        )
+
+    decay_steps = args.cos_max_iter - warmup_steps
+    if decay_steps <= 0:
+        raise ValueError("cos_max_iter must exceed warm_iter for WarmupThenDecay")
+    decay = optim.lr_scheduler.CosineAnnealingLR(
+        optimizer, T_max=decay_steps, eta_min=args.lr * args.min_lr_ratio
+    )
+    if warmup_steps == 0:
+        return decay
+    warmup = optim.lr_scheduler.LambdaLR(optimizer, lambda step: step / warmup_steps)
+    return optim.lr_scheduler.SequentialLR(
+        optimizer, [warmup, decay], milestones=[warmup_steps]
+    )
+
 
 def clear_cuda_cache():
     """Helper function to clear CUDA cache and delete tensors"""
@@ -289,8 +325,7 @@ def train(args, model: DiffTalkingHead, style_enc: Optional[StyleEncoder], train
 
             # compute losses
             if args.training_loss_style == 'diffposetalk' or args.training_loss_style == 'diffposetalk+vae':
-                
-                if args.use_vertex_space and (args.dataset_type[:9] == "HDTF_TFHP" or args.dataset_type == "flame_mead_ravdess" or args.dataset_type == "celebv-text-full+ravdess-FLMAE" or args.dataset_type == "celebv-text-medium+ravdess-FLMAE"):
+                if args.use_vertex_space and uses_flame_vertex_space(args.dataset_type):
                     loss_dict = compute_loss(args, i == 0, shape_coef, motion_coef_in, noise, target, prev_motion_coef, coef_stats, flame, end_idx, return_dict=True)
                 elif args.use_vertex_space:
                     # TODO: this needs implementation, compute_loss_espnet is also not implemented
@@ -687,7 +722,9 @@ def test(args, loss_weights, model: DiffTalkingHead, style_enc: Optional[StyleEn
                                                     prev_motion_coef, prev_audio_feat, indicator=indicator, train_with_CFG=use_CFG_during_training)
                 # compute the basic losses
                 if args.training_loss_style == 'diffposetalk' or args.training_loss_style == 'diffposetalk+vae':
-                    if args.use_vertex_space and (args.dataset_type[:9] == "HDTF_TFHP" or args.dataset_type == 'flame_mead_ravdess' or args.dataset_type == "celebv-text-full+ravdess-FLMAE" or args.dataset_type == "celebv-text-medium+ravdess-FLMAE"):
+                    if args.use_vertex_space and uses_flame_vertex_space(
+                        args.dataset_type
+                    ):
                         loss_dict = compute_loss(args, i == 0, shape_coef, motion_coef_in, noise, target, prev_motion_coef, coef_stats, flame, end_idx, return_dict=True)
                     elif args.use_vertex_space:
                         # TODO: this needs implementation, compute_loss_espnet is also not implemented
@@ -827,10 +864,10 @@ def test(args, loss_weights, model: DiffTalkingHead, style_enc: Optional[StyleEn
             shape_coef = torch.zeros([1, 100], device=device).float()
             motion_coeff = torch.cat([expression_coef, head_rot], dim=2).float().to(device)
             style_reference = motion_coeff[:, :500, :]
-            if args.style_enc_model_style in ('vae2_qformer_tokens', 'vae2_qformer_multi_token'):
-                style_coeff = style_enc(style_reference, do_sample=True)
-            else:
-                style_coeff = style_enc(style_reference).to(device)
+            style_coeff = style_enc(style_reference)
+            if isinstance(style_coeff, tuple):
+                style_coeff = style_coeff[0]
+            style_coeff = style_coeff.to(device)
             audio = torch.from_numpy(audio).to(device).float()    
 
             ################ test code
@@ -1066,7 +1103,7 @@ if __name__ == '__main__':
     
     # load flame model (only necesary if we compute vertex losses)
     if (args.l_vert > 0 or args.l_vel > 0) and args.use_vertex_space:
-        if args.dataset_type[:9] == "HDTF_TFHP" or args.dataset_type == "flame_mead_ravdess" or args.dataset_type == "celebv-text-full+ravdess-FLMAE" or args.dataset_type == "celebv-text-medium+ravdess-FLMAE":
+        if uses_flame_vertex_space(args.dataset_type):
             import inspect
             from collections import namedtuple
             import numpy as _np
@@ -1215,18 +1252,8 @@ if __name__ == '__main__':
             stats_file=stats_file,
             batch_overfit_size=args.batch_overfit_size if hasattr(args, 'batch_overfit_size') else -1,
         )
-        # scheduler
-        if args.scheduler == 'Warmup':
-            from scheduler import GradualWarmupScheduler
-            scheduler = GradualWarmupScheduler(optimizer, 1, args.warm_iter)
-        elif args.scheduler == 'WarmupThenDecay':
-            from scheduler import GradualWarmupScheduler
-            after_scheduler = optim.lr_scheduler.CosineAnnealingLR(optimizer, args.cos_max_iter - args.warm_iter,
-                                                                    args.lr * args.min_lr_ratio)
-            scheduler = GradualWarmupScheduler(optimizer, 1, args.warm_iter, after_scheduler)
-        else:
-            scheduler = None
-            
+        scheduler = build_training_scheduler(args, optimizer)
+
         train(args, model, style_enc, train_loader, val_loader, optimizer, exp_dir / 'checkpoints', scheduler, logger,
                 flame, out_abc_dir=out_abc_dir, start_iter=start_iter)
         
